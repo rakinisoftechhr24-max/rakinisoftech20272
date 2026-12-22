@@ -1,0 +1,1032 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  Bell,
+  BookOpen,
+  CalendarCheck,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ClipboardList,
+  Clock3,
+  FileCheck2,
+  GraduationCap,
+  LayoutDashboard,
+  Menu,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Sparkles,
+  UserRoundPlus,
+  UsersRound,
+  WalletCards,
+  X,
+} from "lucide-react";
+import {
+  LiveClassroomPage,
+  StudentClassroomPage,
+  TeacherClassroomPage,
+} from "./Classroom.jsx";
+import StudentNotebooks from "./StudentNotebooks.jsx";
+import Assignments from "./Assignments.jsx";
+import { StudentDigitalLibrary, TeacherDigitalLibrary } from "./DigitalLibrary.jsx";
+import { sampleTeacherResources } from "./digitalLibraryData.js";
+import { liveKitClientConfigured, useAuth } from "./auth.jsx";
+import { liveKitRequest } from "./livekitApi.js";
+
+const navigation = [
+  { label: "Workspace", items: [{ name: "Overview", icon: LayoutDashboard }] },
+  {
+    label: "Institution",
+    items: [
+      { name: "Students", icon: GraduationCap },
+      { name: "Staff", icon: UsersRound },
+      { name: "Admissions", icon: ClipboardList },
+      { name: "Attendance", icon: CalendarCheck },
+      { name: "Timetable", icon: CalendarDays },
+    ],
+  },
+  {
+    label: "Learning",
+    items: [
+      { name: "Courses", icon: BookOpen },
+      { name: "Examinations", icon: FileCheck2 },
+      { name: "AI Tutor", icon: Sparkles, badge: "AI" },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { name: "Fees", icon: WalletCards },
+      { name: "Analytics", icon: ChartNoAxesCombined },
+    ],
+  },
+];
+
+const roleNavigation = {
+  Teacher: [{
+    label: "Teacher app",
+    items: [
+      { name: "Dashboard", icon: LayoutDashboard },
+      { name: "My Classes", icon: BookOpen },
+      { name: "Digital Books", icon: BookOpen },
+      { name: "Attendance", icon: CalendarCheck },
+      { name: "Lesson Planner", icon: CalendarDays },
+      { name: "AI Teacher", icon: Sparkles, badge: "AI" },
+      { name: "Assignments", icon: ClipboardList },
+      { name: "Question Papers", icon: FileCheck2 },
+      { name: "Smart Classroom", icon: CalendarDays },
+      { name: "Student Analytics", icon: ChartNoAxesCombined },
+    ],
+  }],
+  Student: [{
+    label: "Student app",
+    items: [
+      { name: "Home", icon: LayoutDashboard },
+      { name: "My Courses", icon: BookOpen },
+      { name: "My Digital Notebooks", icon: BookOpen },
+      { name: "AI Tutor", icon: Sparkles, badge: "AI" },
+      { name: "Digital Books", icon: BookOpen },
+      { name: "Smart Classroom", icon: CalendarDays },
+      { name: "Assignments", icon: ClipboardList },
+      { name: "Exams", icon: FileCheck2 },
+      { name: "Results", icon: ChartNoAxesCombined },
+      { name: "Attendance", icon: CalendarCheck },
+      { name: "Fees", icon: WalletCards },
+      { name: "Profile", icon: UsersRound },
+    ],
+  }],
+};
+
+const roleMeta = {
+  Admin: { appName: "Rakini Admin Web", workspace: "Admin web", name: "Priya Sharma", shortName: "Priya S.", initials: "PS", title: "Administrator" },
+  Teacher: { appName: "Rakini Teacher App", workspace: "Teacher app", name: "Meera Shah", shortName: "Meera S.", initials: "MS", title: "Teacher" },
+  Student: { appName: "Rakini Student App", workspace: "Student app", name: "Aarav Sharma", shortName: "Aarav S.", initials: "AS", title: "Student" },
+};
+
+function getInitialRole() {
+  if (typeof window === "undefined") return "Admin";
+  const app = new URLSearchParams(window.location.search).get("app");
+  if (app === "teacher") return "Teacher";
+  if (app === "student") return "Student";
+  return "Admin";
+}
+
+const rolePageInfo = {
+  Teacher: {
+    "My Classes": { description: "Your classes, learners, and today's teaching schedule.", stats: [["Classes today", "4"], ["Students", "126"], ["Next class", "09:00"]], features: ["Grade 10 · Section A", "Grade 9 · Section B", "Grade 8 · Section C"], activity: ["Mathematics · Room 204 · 09:00", "Biology · Lab 02 · 10:00", "English Literature · Room 108 · 11:15"] },
+    Attendance: { description: "Take attendance and follow up on absences in your classes.", stats: [["Classes to mark", "2"], ["Marked today", "2"], ["Class average", "94%"]], features: ["Grade 10A · Attendance complete", "Grade 9B · Attendance complete", "Grade 8C · Register needs review"], activity: ["2 registers are waiting for attendance", "Last updated · 10:12 AM", "Attendance summary · This week"] },
+    "Lesson Planner": { description: "Prepare lessons and keep classroom plans in one place.", stats: [["Lessons this week", "18"], ["Plans ready", "15"], ["Drafts", "3"]], features: ["Create a lesson outline", "Attach course resources", "Review upcoming lessons"], activity: ["Algebra · Grade 10 · Tomorrow", "Cell Biology · Grade 9 · Wednesday", "Writing Workshop · Grade 8 · Thursday"] },
+    "AI Teacher": { description: "A teaching assistant for planning and preparing learning materials.", stats: [["Lesson drafts", "—"], ["Resources", "—"], ["Availability", "Preview"]], features: ["Draft lesson outlines for teacher review", "Create practice-question ideas", "Use institution-approved resources"], activity: ["AI actions are not enabled in this demo", "Review all materials before sharing", "Connect approved learning sources to get started"] },
+    Assignments: { description: "Create class assignments and review submitted work.", stats: [["Open assignments", "8"], ["To review", "18"], ["Reviewed this week", "42"]], features: ["Create and share an assignment", "Review learner submissions", "Track due dates and completion"], activity: ["Algebra practice · 12 submissions", "Reading response · 6 submissions", "Science journal · Due Friday"] },
+    "Question Papers": { description: "Organize question papers and assessment resources.", stats: [["Draft papers", "3"], ["Ready to review", "2"], ["Published", "6"]], features: ["Build a question paper", "Review question sets", "Organize by class and subject"], activity: ["Mathematics · Grade 10 · Draft", "Biology · Grade 9 · Awaiting review", "English · Grade 8 · Published"] },
+    "Smart Classroom": { description: "Bring lesson materials and classroom sessions together.", stats: [["Sessions today", "4"], ["Resources shared", "12"], ["Classes connected", "3"]], features: ["Share resources with a class", "Start a classroom session", "Keep lesson materials together"], activity: ["Mathematics · Grade 10A · 09:00", "Biology · Grade 9B · 10:00", "English · Grade 8C · 11:15"] },
+    "Student Analytics": { description: "Review learning progress and attendance for your students.", stats: [["Students on track", "112"], ["Needs attention", "14"], ["Average attendance", "94%"]], features: ["See class progress at a glance", "Review attendance patterns", "Identify learners who may need support"], activity: ["Grade 10A · 96% course progress", "14 learners have a follow-up flag", "Attendance is up 2.4% this term"] },
+  },
+  Student: {
+    "My Courses": { description: "Your current courses and learning progress.", stats: [["Enrolled courses", "6"], ["Lessons complete", "24"], ["Overall progress", "78%"]], features: ["Mathematics · Grade 10", "Foundations of Biology · Grade 10", "English Literature · Grade 10"], activity: ["Algebra · 8 of 10 lessons complete", "Cell Biology · 5 of 8 lessons complete", "Poetry & Prose · 6 of 8 lessons complete"] },
+    "AI Tutor": { description: "A guided study companion for questions about your lessons.", stats: [["Study prompts", "—"], ["Learning sources", "—"], ["Availability", "Preview"]], features: ["Ask questions about approved course materials", "Get hints that support your own learning", "Check important answers with your teacher"], activity: ["AI responses are not enabled in this demo", "Use your course notes as a study guide", "Ask a teacher if you need extra support"] },
+    "Digital Books": { description: "Your digital reading list and course resources.", stats: [["Books available", "12"], ["Recently opened", "3"], ["Saved notes", "8"]], features: ["Browse assigned course books", "Return to recently opened resources", "Keep notes alongside your reading"], activity: ["Mathematics · Algebra Foundations", "Biology · Living Systems", "English · Stories and Poems"] },
+    "Smart Classroom": { description: "Join your classes and find the resources shared by teachers.", stats: [["Classes today", "3"], ["Next class", "09:00"], ["Shared resources", "12"]], features: ["See your class schedule", "Open teacher-shared resources", "Keep classroom learning in one place"], activity: ["Mathematics · Room 204 · 09:00", "Biology · Lab 02 · 10:00", "English Literature · Room 108 · 11:15"] },
+    Assignments: { description: "Keep track of work to complete and submit.", stats: [["Due soon", "2"], ["Submitted", "8"], ["Reviewed", "6"]], features: ["Check assignment instructions", "Keep an eye on due dates", "Review teacher feedback"], activity: ["Algebra practice · Due tomorrow", "Reading response · Due Friday", "Science journal · Submitted"] },
+    Exams: { description: "Review upcoming assessments and your exam schedule.", stats: [["Upcoming exams", "3"], ["Next exam", "24 Jun"], ["Results ready", "2"]], features: ["See your exam schedule", "Review subjects and dates", "Get ready with course materials"], activity: ["Mathematics · 24 June · 09:00", "Biology · 26 June · 09:00", "English · 28 June · 10:00"] },
+    Results: { description: "Review published results and learning feedback.", stats: [["Results published", "4"], ["Subjects on track", "5"], ["Latest result", "A−"]], features: ["See your recent results", "Review feedback by subject", "Talk with a teacher about next steps"], activity: ["Mathematics · A− · Unit assessment", "Biology · B+ · Lab report", "English · A · Reading response"] },
+    Attendance: { description: "Keep up with your attendance across classes.", stats: [["Attendance rate", "96%"], ["Present this term", "82 days"], ["Classes missed", "3"]], features: ["Review attendance by class", "See this term's summary", "Ask your school about any corrections"], activity: ["Mathematics · 97% attendance", "Biology · 95% attendance", "English · 96% attendance"] },
+    Fees: { description: "View fee statements and payment status.", stats: [["Term balance", "₹0"], ["Next due date", "15 Jul"], ["Last payment", "Received"]], features: ["Review your fee statement", "See upcoming due dates", "Contact the school with questions"], activity: ["Term 1 · Paid", "Term 2 · Due 15 July", "No overdue payments"] },
+    Profile: { description: "Your student profile and academic information.", stats: [["Student ID", "RK20240081"], ["Class", "Grade 10 · A"], ["Status", "Active"]], features: ["Review your student information", "Check your class details", "Ask the school to update a record"], activity: ["Riverdale Academy · Student", "Class teacher · Meera Shah", "Academic year · 2025–26"] },
+  },
+};
+
+const initialStudents = [
+  { name: "Aarav Sharma", initials: "AS", color: "lavender", id: "RK20240081", className: "Grade 10 · A", attendance: "96%", status: "Active" },
+  { name: "Ananya Patel", initials: "AP", color: "peach", id: "RK20240076", className: "Grade 9 · B", attendance: "92%", status: "Active" },
+  { name: "Vivaan Mehta", initials: "VM", color: "mint", id: "RK20240069", className: "Grade 10 · A", attendance: "88%", status: "Review" },
+  { name: "Diya Kapoor", initials: "DK", color: "blue", id: "RK20240054", className: "Grade 8 · C", attendance: "98%", status: "Active" },
+  { name: "Ishaan Rao", initials: "IR", color: "rose", id: "RK20240041", className: "Grade 9 · A", attendance: "85%", status: "Review" },
+];
+
+const moduleInfo = {
+  Staff: {
+    title: "Staff directory",
+    description: "Keep faculty and team information organized in one place.",
+    icon: UsersRound,
+    stats: [["Teaching staff", "128"], ["Departments", "12"], ["On leave today", "4"]],
+    features: ["Faculty profiles & records", "Department organization", "Leave and availability"],
+    activity: ["Faculty records are up to date", "4 leave requests need review", "Science department · 18 members"],
+  },
+  Admissions: {
+    title: "Admissions",
+    description: "Follow each applicant from first enquiry through enrolment.",
+    icon: ClipboardList,
+    stats: [["New enquiries", "46"], ["Applications", "128"], ["Offers accepted", "34"]],
+    features: ["Enquiry and application tracking", "Document review checklist", "Offer and enrolment status"],
+    activity: ["12 applications awaiting document review", "8 campus visits scheduled this week", "Admissions cycle · 2025–26"],
+  },
+  Attendance: {
+    title: "Attendance",
+    description: "A clear view of today's attendance across every grade.",
+    icon: CalendarCheck,
+    stats: [["Present today", "94.2%"], ["Students absent", "165"], ["Classes recorded", "38 / 42"]],
+    features: ["Daily class registers", "Attendance trends by grade", "Follow-up list for absences"],
+    activity: ["Grade 10 · 97% present", "Grade 8 · 91% present", "4 class registers are still open"],
+  },
+  Timetable: {
+    title: "Timetable",
+    description: "Coordinate classes, rooms, and teacher schedules.",
+    icon: CalendarDays,
+    stats: [["Classes today", "42"], ["Rooms in use", "28"], ["Schedule conflicts", "0"]],
+    features: ["Class and room schedules", "Teacher availability", "Conflict overview"],
+    activity: ["09:00 · Mathematics · Grade 10A", "10:00 · Biology · Grade 9B", "11:15 · English · Grade 8C"],
+  },
+  Courses: {
+    title: "Courses",
+    description: "Bring course materials, lessons, and learners together.",
+    icon: BookOpen,
+    stats: [["Active courses", "36"], ["Enrolled learners", "2,840"], ["Course completion", "78%"]],
+    features: ["Course and lesson organization", "Learner enrolment", "Learning progress"],
+    activity: ["Mathematics · Grade 10 · 12 lessons", "Foundations of Biology · Grade 9 · 8 lessons", "English Literature · Grade 8 · 10 lessons"],
+  },
+  Examinations: {
+    title: "Examinations",
+    description: "Plan assessments and keep results within reach.",
+    icon: FileCheck2,
+    stats: [["Upcoming exams", "6"], ["Results published", "3"], ["Papers to review", "24"]],
+    features: ["Exam schedules", "Assessment review", "Results and grade summaries"],
+    activity: ["Mathematics · 18 June · Grade 10", "Science · 20 June · Grade 9", "English · 23 June · Grade 8"],
+  },
+  "AI Tutor": {
+    title: "AI learning assistant",
+    description: "A guided learning space designed to support students and teachers.",
+    icon: Sparkles,
+    stats: [["Learning prompts", "—"], ["Knowledge sources", "—"], ["Availability", "Preview"]],
+    features: ["Institution-approved learning resources", "Guided explanations for students", "Teacher review and oversight"],
+    activity: ["Connect an approved knowledge source to get started", "Set age-appropriate learning guidance", "AI responses are not enabled in this demo"],
+  },
+  Fees: {
+    title: "Fees & finance",
+    description: "Track fee collections and outstanding payments.",
+    icon: WalletCards,
+    stats: [["Collected this month", "₹18.4L"], ["Pending payments", "₹3.2L"], ["Collection rate", "85%"]],
+    features: ["Fee plans and invoices", "Payment status overview", "Outstanding balances"],
+    activity: ["Term 1 collection · 85% complete", "32 payments received this week", "18 families have pending balances"],
+  },
+  Analytics: {
+    title: "Institution analytics",
+    description: "Understand academic and operational patterns across your institution.",
+    icon: ChartNoAxesCombined,
+    stats: [["Active learners", "2,840"], ["Attendance", "94.2%"], ["Courses on track", "32 / 36"]],
+    features: ["Attendance and engagement trends", "Course progress indicators", "Institution-wide snapshots"],
+    activity: ["Attendance has improved 2.4% this term", "32 courses are on track", "Review trends with your institution team"],
+  },
+};
+
+const schedule = [
+  { time: "09:00", end: "09:45", subject: "Mathematics", grade: "Grade 10 · Room 204", teacher: "Meera Shah", initials: "MS", color: "lavender" },
+  { time: "10:00", end: "10:45", subject: "Biology", grade: "Grade 9 · Lab 02", teacher: "Rohan Desai", initials: "RD", color: "mint" },
+  { time: "11:15", end: "12:00", subject: "English Literature", grade: "Grade 8 · Room 108", teacher: "Nisha Verma", initials: "NV", color: "peach" },
+];
+
+function Avatar({ initials, color = "lavender", small = false }) {
+  return <span className={`avatar avatar-${color}${small ? " avatar-small" : ""}`}>{initials}</span>;
+}
+
+function StatCard({ icon: Icon, label, value, change, tone, trend = "up" }) {
+  const TrendIcon = trend === "up" ? ArrowUpRight : ArrowDownRight;
+  return (
+    <article className="stat-card">
+      <div className={`stat-icon ${tone}`}><Icon size={18} strokeWidth={1.8} /></div>
+      <p className="stat-label">{label}</p>
+      <div className="stat-bottom">
+        <strong>{value}</strong>
+        <span className={`stat-change ${trend}`}><TrendIcon size={14} />{change}</span>
+      </div>
+      <span className="stat-caption">vs. last month</span>
+    </article>
+  );
+}
+
+function StudentTable({ students, onViewAll }) {
+  return (
+    <section className="panel students-panel">
+      <div className="panel-heading">
+        <div><h2>Recently added students</h2><p>Your latest student records</p></div>
+        {onViewAll && <button className="text-button" onClick={onViewAll}>View all <ArrowRight size={15} /></button>}
+      </div>
+      <div className="table-scroll">
+        <table>
+          <thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Attendance</th><th>Status</th><th /></tr></thead>
+          <tbody>
+            {students.slice(0, 5).map((student) => (
+              <tr key={student.id}>
+                <td><div className="student-name"><Avatar initials={student.initials} color={student.color} small /><span>{student.name}</span></div></td>
+                <td className="muted-cell">{student.id}</td>
+                <td>{student.className}</td>
+                <td><span className="attendance-value">{student.attendance}</span></td>
+                <td><span className={`status-pill ${student.status === "Active" ? "status-active" : "status-review"}`}><i />{student.status}</span></td>
+                <td><button className="icon-button row-menu" aria-label={`More options for ${student.name}`}><MoreHorizontal size={17} /></button></td>
+              </tr>
+            ))}
+            {students.length === 0 && <tr><td className="empty-row" colSpan="6">No students match your search.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function AttendanceCard({ date }) {
+  return (
+    <section className="panel attendance-panel">
+      <div className="panel-heading">
+        <div><h2>Today's attendance</h2><p>{date}</p></div>
+        <button className="icon-button" aria-label="Attendance options"><MoreHorizontal size={18} /></button>
+      </div>
+      <div className="attendance-content">
+        <div className="donut-wrap"><div className="donut"><div className="donut-center"><strong>94.2%</strong><span>Present</span></div></div></div>
+        <div className="attendance-legend">
+          <div><span className="legend-dot present" />Present <strong>2,675</strong></div>
+          <div><span className="legend-dot absent" />Absent <strong>124</strong></div>
+          <div><span className="legend-dot late" />Late <strong>41</strong></div>
+        </div>
+      </div>
+      <button className="panel-link">View attendance report <ArrowRight size={14} /></button>
+    </section>
+  );
+}
+
+function OverviewChart({ range, setRange }) {
+  const points = range === "This year"
+    ? "0,105 43,91 86,98 129,66 172,74 215,50 258,61 301,29 344,37 387,15"
+    : "0,93 43,83 86,71 129,87 172,58 215,66 258,42 301,49 344,24 387,13";
+  return (
+    <section className="panel chart-panel">
+      <div className="panel-heading chart-heading">
+        <div><h2>Student overview</h2><p>Student enrollment over time</p></div>
+        <button className="select-button" onClick={() => setRange(range === "This year" ? "Last 6 months" : "This year")}>{range}<ChevronDown size={14} /></button>
+      </div>
+      <div className="chart-legend"><span /><strong>Enrolled students</strong><small>+12.8%</small><span className="legend-note">compared to last year</span></div>
+      <div className="chart-area">
+        <div className="y-labels"><span>3,000</span><span>2,500</span><span>2,000</span><span>1,500</span></div>
+        <div className="chart-plot">
+          <svg viewBox="0 0 390 130" preserveAspectRatio="none" role="img" aria-label="Student enrollment chart trending upward">
+            <defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#6486e8" stopOpacity=".19" /><stop offset="100%" stopColor="#6486e8" stopOpacity="0" /></linearGradient></defs>
+            {[10, 40, 70, 100].map((y) => <line key={y} x1="0" x2="390" y1={y} y2={y} className="chart-grid" />)}
+            <polygon points={`0,130 ${points} 390,130`} fill="url(#chartFill)" />
+            <polyline points={points} fill="none" className="chart-line" />
+            <circle cx="387" cy={range === "This year" ? "15" : "13"} r="4" className="chart-point" />
+          </svg>
+          <div className="x-labels">{["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct"].map((label, index) => <span key={label}>{index % 2 === 0 ? label : ""}</span>)}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ScheduleCard({ date }) {
+  return (
+    <section className="panel schedule-panel">
+      <div className="panel-heading">
+        <div><h2>Today's schedule</h2><p>{date}</p></div>
+        <button className="icon-button" aria-label="Schedule options"><MoreHorizontal size={18} /></button>
+      </div>
+      <div className="schedule-list">
+        {schedule.map((item, index) => (
+          <div className="schedule-item" key={item.subject}>
+            <div className="schedule-time"><strong>{item.time}</strong><span>{item.end}</span></div>
+            <div className={`schedule-marker ${index === 0 ? "marker-current" : ""}`}><span /></div>
+            <div className="schedule-details">
+              <strong>{item.subject}</strong><span>{item.grade}</span>
+              <div className="teacher-line"><Avatar initials={item.initials} color={item.color} small />{item.teacher}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <button className="panel-link">Open full timetable <ArrowRight size={14} /></button>
+    </section>
+  );
+}
+
+function ModulePage({ name, onBack }) {
+  const info = moduleInfo[name];
+  const Icon = info.icon;
+  return (
+    <div className="module-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">RAKINI WORKSPACE</span><h1>{info.title}</h1><p>{info.description}</p></div>
+        <button className="secondary-button" onClick={onBack}><ChevronRight className="back-icon" size={16} />Back to overview</button>
+      </div>
+      <div className="module-stats">
+        {info.stats.map(([label, value]) => <article className="module-stat" key={label}><span>{label}</span><strong>{value}</strong></article>)}
+      </div>
+      <div className="module-content-grid">
+        <section className="panel module-main-panel">
+          <div className="module-icon"><Icon size={21} /></div>
+          <span className="eyebrow">MODULE PREVIEW</span>
+          <h2>{name} workspace</h2>
+          <p>This starter workspace gives your team a single place to manage {name.toLowerCase()} as part of the Rakini education ecosystem.</p>
+          <div className="feature-list">{info.features.map((feature) => <div key={feature}><span><Check size={14} /></span>{feature}</div>)}</div>
+          <div className="preview-note"><Sparkles size={16} /><span>Connected workflows and institution data can be added as the platform grows.</span></div>
+        </section>
+        <section className="panel activity-panel">
+          <div className="panel-heading"><div><h2>At a glance</h2><p>Sample workspace activity</p></div><span className="demo-label">DEMO</span></div>
+          <div className="activity-list">{info.activity.map((item, index) => <div key={item}><span className={`activity-index index-${index}`}>{index + 1}</span><p>{item}</p><ChevronRight size={15} /></div>)}</div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function PortalMetric({ icon: Icon, label, value, detail, tone }) {
+  return (
+    <article className="portal-metric">
+      <span className={`portal-metric-icon ${tone}`}><Icon size={17} /></span>
+      <span className="portal-metric-label">{label}</span>
+      <strong>{value}</strong>
+      <small>{detail}</small>
+    </article>
+  );
+}
+
+function TeacherDashboard({ date, onNavigate }) {
+  return (
+    <div className="portal-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">RAKINI TEACHER APP · {date.toLocaleUpperCase("en-US")}</span><h1>Your teaching day</h1><p>Welcome back, Meera. Here's what's on your schedule.</p></div>
+        <button className="primary-button" onClick={() => onNavigate("Attendance")}><CalendarCheck size={16} />Take attendance</button>
+      </div>
+      <section className="portal-metrics">
+        <PortalMetric icon={BookOpen} label="Classes today" value="4" detail="Across 3 grade levels" tone="stat-violet" />
+        <PortalMetric icon={UsersRound} label="My students" value="126" detail="Across your classes" tone="stat-blue" />
+        <PortalMetric icon={ClipboardList} label="To review" value="18" detail="Assignment submissions" tone="stat-orange" />
+        <PortalMetric icon={CalendarCheck} label="Attendance" value="2 left" detail="Registers to complete" tone="stat-green" />
+      </section>
+      <div className="portal-content-grid">
+        <section className="panel portal-panel">
+          <div className="panel-heading"><div><h2>Today's classes</h2><p>Your teaching schedule · {date}</p></div><button className="text-button" onClick={() => onNavigate("My Classes")}>My classes <ArrowRight size={14} /></button></div>
+          <div className="portal-class-list">
+            {schedule.map((item, index) => (
+              <button className="portal-class-row" key={item.subject} onClick={() => onNavigate("My Classes")}>
+                <span className="portal-class-time">{item.time}<small>{item.end}</small></span>
+                <Avatar initials={item.initials} color={item.color} />
+                <span className="portal-class-copy"><strong>{item.subject}</strong><small>{item.grade}</small></span>
+                <span className={`class-state${index === 0 ? " class-state-now" : ""}`}>{index === 0 ? "Up next" : "Upcoming"}</span>
+                <ChevronRight size={15} />
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className="panel portal-panel">
+          <div className="panel-heading"><div><h2>Teaching focus</h2><p>Things to take care of today</p></div><span className="demo-label">DEMO</span></div>
+          <button className="portal-task" onClick={() => onNavigate("Attendance")}><span className="portal-task-icon task-green"><CalendarCheck size={16} /></span><span><strong>Complete attendance</strong><small>2 class registers remaining</small></span><ChevronRight size={15} /></button>
+          <button className="portal-task" onClick={() => onNavigate("Assignments")}><span className="portal-task-icon task-purple"><ClipboardList size={16} /></span><span><strong>Review assignments</strong><small>18 submissions waiting</small></span><ChevronRight size={15} /></button>
+          <button className="portal-task" onClick={() => onNavigate("Lesson Planner")}><span className="portal-task-icon task-orange"><CalendarDays size={16} /></span><span><strong>Prepare next lesson</strong><small>Algebra · Grade 10 · Tomorrow</small></span><ChevronRight size={15} /></button>
+        </section>
+      </div>
+      <button className="portal-ai-banner" onClick={() => onNavigate("AI Teacher")}><span className="portal-ai-icon"><Sparkles size={18} /></span><span><strong>Meet your AI Teacher assistant</strong><small>Explore lesson planning and classroom ideas. AI features are a preview in this demo.</small></span><ArrowRight size={17} /></button>
+    </div>
+  );
+}
+
+function StudentDashboard({ date, onNavigate, meeting, sharedNotes, onJoinMeeting }) {
+  return (
+    <div className="portal-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">RAKINI STUDENT APP · {date.toLocaleUpperCase("en-US")}</span><h1>Your learning space</h1><p>Welcome back, Aarav. Ready for a great day of learning?</p></div>
+        <button className="secondary-button" onClick={() => onNavigate("Profile")}><Avatar initials="AS" color="blue" small />My profile</button>
+      </div>
+      {meeting?.status === "live" && <button className="student-live-banner" onClick={onJoinMeeting}><span className="live-indicator"><i />LIVE</span><span><strong>{meeting.subject} is live</strong><small>{meeting.className} · Your teacher is waiting</small></span><span className="live-join-text">Join class <ArrowRight size={14} /></span></button>}
+      {meeting?.status === "scheduled" && <button className="student-scheduled-banner" onClick={() => onNavigate("Smart Classroom")}><span className="upcoming-date"><CalendarDays size={15} /></span><span><strong>{meeting.subject} · {meeting.className}</strong><small>Online class scheduled for {new Date(meeting.scheduledAt).toLocaleString()}</small></span><span className="live-join-text">View details <ArrowRight size={14} /></span></button>}
+      {sharedNotes && <button className="student-notes-banner" onClick={() => onNavigate("Smart Classroom")}><span className="published-note-icon"><ClipboardList size={16} /></span><span><strong>New lecture notes are ready</strong><small>{sharedNotes.title} · View or download your PDF notes</small></span><ArrowRight size={15} /></button>}
+      <section className="portal-metrics student-metrics">
+        <PortalMetric icon={BookOpen} label="My courses" value="6" detail="2 lessons in progress" tone="stat-violet" />
+        <PortalMetric icon={ClipboardList} label="Assignments due" value="2" detail="Next one due tomorrow" tone="stat-orange" />
+        <PortalMetric icon={CalendarCheck} label="Attendance" value="96%" detail="You're doing great" tone="stat-green" />
+        <PortalMetric icon={FileCheck2} label="Next exam" value="24 Jun" detail="Mathematics · 09:00" tone="stat-blue" />
+      </section>
+      <div className="portal-content-grid student-content-grid">
+        <section className="panel portal-panel">
+          <div className="panel-heading"><div><h2>Continue learning</h2><p>Pick up where you left off</p></div><button className="text-button" onClick={() => onNavigate("My Courses")}>All courses <ArrowRight size={14} /></button></div>
+          <div className="student-course-list">
+            <button className="student-course-card" onClick={() => onNavigate("My Courses")}><span className="course-mark course-lavender"><BookOpen size={17} /></span><span className="student-course-copy"><strong>Algebra Foundations</strong><small>Mathematics · 8 of 10 lessons</small><span className="progress-track"><i style={{ width: "80%" }} /></span></span><span className="course-percent">80%</span></button>
+            <button className="student-course-card" onClick={() => onNavigate("My Courses")}><span className="course-mark course-mint"><Sparkles size={17} /></span><span className="student-course-copy"><strong>Cell Biology</strong><small>Biology · 5 of 8 lessons</small><span className="progress-track"><i style={{ width: "62%" }} /></span></span><span className="course-percent">62%</span></button>
+            <button className="student-course-card" onClick={() => onNavigate("Digital Books")}><span className="course-mark course-peach"><BookOpen size={17} /></span><span className="student-course-copy"><strong>Stories &amp; Poems</strong><small>English Literature · 6 of 8 lessons</small><span className="progress-track"><i style={{ width: "75%" }} /></span></span><span className="course-percent">75%</span></button>
+          </div>
+        </section>
+        <section className="panel portal-panel">
+          <div className="panel-heading"><div><h2>Coming up</h2><p>Stay ready for what's next</p></div><span className="demo-label">DEMO</span></div>
+          <button className="student-upcoming" onClick={() => onNavigate("Assignments")}><span className="upcoming-date"><strong>17</strong><small>JUN</small></span><span><strong>Algebra practice</strong><small>Assignment · Due tomorrow</small></span><ChevronRight size={15} /></button>
+          <button className="student-upcoming" onClick={() => onNavigate("Smart Classroom")}><span className="upcoming-date upcoming-today"><strong>09</strong><small>AM</small></span><span><strong>Mathematics</strong><small>Class · Room 204</small></span><ChevronRight size={15} /></button>
+          <button className="student-upcoming" onClick={() => onNavigate("Exams")}><span className="upcoming-date upcoming-exam"><strong>24</strong><small>JUN</small></span><span><strong>Mathematics exam</strong><small>Assessment · Exam hall</small></span><ChevronRight size={15} /></button>
+        </section>
+      </div>
+      <button className="portal-ai-banner student-ai-banner" onClick={() => onNavigate("AI Tutor")}><span className="portal-ai-icon"><Sparkles size={18} /></span><span><strong>Need a little help? Ask AI Tutor</strong><small>Explore guided study support with institution-approved learning materials.</small></span><ArrowRight size={17} /></button>
+      <button className="student-notebook-cta" onClick={() => onNavigate("My Digital Notebooks")}><BookOpen size={16} /><span><strong>Open My Digital Notebooks</strong><small>Continue your subject-wise notes, online or offline.</small></span><ArrowRight size={14} /></button>
+    </div>
+  );
+}
+
+function RoleModulePage({ role, name, onBack, onNavigate }) {
+  const info = rolePageInfo[role][name];
+  return (
+    <div className="module-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">{roleMeta[role].appName.toUpperCase()}</span><h1>{name}</h1><p>{info.description}</p></div>
+        <button className="secondary-button" onClick={onBack}><ChevronRight className="back-icon" size={16} />Back to {role === "Teacher" ? "dashboard" : "home"}</button>
+      </div>
+      <div className="module-stats">
+        {info.stats.map(([label, value]) => <article className="module-stat" key={label}><span>{label}</span><strong>{value}</strong></article>)}
+      </div>
+      <div className="module-content-grid">
+        <section className="panel module-main-panel">
+          <div className="module-icon"><Sparkles size={21} /></div>
+          <span className="eyebrow">YOUR {role === "Teacher" ? "TEACHING" : "LEARNING"} SPACE</span>
+          <h2>{name}</h2>
+          <div className="feature-list">{info.features.map((feature) => <div key={feature}><span><Check size={14} /></span>{feature}</div>)}</div>
+          <div className="preview-note"><Sparkles size={16} /><span>This role-specific workspace is a connected-app preview using sample information.</span></div>
+        </section>
+        <section className="panel activity-panel">
+          <div className="panel-heading"><div><h2>{role === "Teacher" ? "Teaching updates" : "Your updates"}</h2><p>Sample workspace activity</p></div><span className="demo-label">DEMO</span></div>
+          <div className="activity-list">{info.activity.map((item, index) => <div key={item}><span className={`activity-index index-${index}`}>{index + 1}</span><p>{item}</p><ChevronRight size={15} /></div>)}</div>
+        </section>
+      </div>
+      {role === "Student" && name === "Profile" && <div className="student-profile-links">
+        <button className="student-profile-notebooks" onClick={() => onNavigate("Digital Books")}><span className="published-note-icon"><BookOpen size={17} /></span><span><strong>Digital Books</strong><small>Open board-matched textbooks and teacher-assigned resources.</small></span><ArrowRight size={15} /></button>
+        <button className="student-profile-notebooks" onClick={() => onNavigate("My Digital Notebooks")}><span className="published-note-icon"><BookOpen size={17} /></span><span><strong>My Digital Notebooks</strong><small>Open subject notebooks, recent pages, and shared lecture notes.</small></span><ArrowRight size={15} /></button>
+      </div>}
+    </div>
+  );
+}
+
+function AddStudentModal({ onClose, onAdd }) {
+  const [name, setName] = useState("");
+  const [className, setClassName] = useState("Grade 8 · A");
+  function submit(event) {
+    event.preventDefault();
+    const cleanName = name.trim();
+    if (cleanName) onAdd(cleanName, className);
+  }
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <button className="icon-button modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button>
+        <div className="modal-icon"><UserRoundPlus size={20} /></div>
+        <span className="eyebrow">STUDENT RECORDS</span>
+        <h2 id="modal-title">Add a student</h2>
+        <p>Enter the student's details to create a sample record.</p>
+        <form onSubmit={submit}>
+          <label htmlFor="student-name">Full name</label>
+          <input id="student-name" autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Riya Sharma" />
+          <label htmlFor="student-class">Class</label>
+          <select id="student-class" value={className} onChange={(event) => setClassName(event.target.value)}>
+            <option>Grade 8 · A</option><option>Grade 8 · B</option><option>Grade 9 · A</option><option>Grade 9 · B</option><option>Grade 10 · A</option><option>Grade 10 · B</option>
+          </select>
+          <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button"><Plus size={16} />Add student</button></div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+export default function App() {
+  const signedInAuth = useAuth();
+  const auth = { ...signedInAuth, liveKitReady: liveKitClientConfigured };
+  const today = new Intl.DateTimeFormat("en-IN", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+  const [activeRole, setActiveRole] = useState(getInitialRole);
+  const [activePage, setActivePage] = useState(() => {
+    const role = getInitialRole();
+    return role === "Teacher" ? "Dashboard" : role === "Student" ? "Home" : "Overview";
+  });
+  const [students, setStudents] = useState(initialStudents);
+  const [search, setSearch] = useState("");
+  const [showStudentModal, setShowStudentModal] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [showAppSwitcher, setShowAppSwitcher] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [range, setRange] = useState("This year");
+  const [meetingSession, setMeetingSession] = useState(null);
+  const [sharedNotes, setSharedNotes] = useState(null);
+  const [teacherResources, setTeacherResources] = useState(sampleTeacherResources);
+  const [notebookTarget, setNotebookTarget] = useState(null);
+  const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    const requestedMeeting = new URLSearchParams(window.location.search).get("meeting");
+    function restoreBrowserResources() {
+      try {
+        const savedResources = localStorage.getItem("rakini.digital-library.teacher-resources");
+        const parsedResources = savedResources ? JSON.parse(savedResources) : [];
+        if (Array.isArray(parsedResources)) {
+          setTeacherResources([...sampleTeacherResources, ...parsedResources.filter((resource) => !sampleTeacherResources.some((sample) => sample.id === resource.id))]);
+        }
+      } catch (error) {
+        console.error("Could not restore teacher-assigned digital resources.", error);
+        setToast("Saved teacher resources could not be restored.");
+      }
+      try {
+        const savedNotes = localStorage.getItem("rakini.classroom.notes");
+        const parsedNotes = savedNotes ? JSON.parse(savedNotes) : null;
+        if (parsedNotes && (!requestedMeeting || parsedNotes.meetingId === requestedMeeting)) setSharedNotes(parsedNotes);
+      } catch (error) {
+        console.error("Could not restore shared lecture notes.", error);
+        setToast("Saved lecture notes could not be restored.");
+      }
+    }
+
+    function syncBrowserResources(event) {
+      try {
+        if (event.key === "rakini.classroom.notes") {
+          const notes = event.newValue ? JSON.parse(event.newValue) : null;
+          if (!requestedMeeting || !notes || notes.meetingId === requestedMeeting) setSharedNotes(notes);
+        }
+        if (event.key === "rakini.digital-library.teacher-resources") {
+          const resources = event.newValue ? JSON.parse(event.newValue) : [];
+          if (Array.isArray(resources)) {
+            setTeacherResources([...sampleTeacherResources, ...resources.filter((resource) => !sampleTeacherResources.some((sample) => sample.id === resource.id))]);
+          }
+        }
+      } catch (error) {
+        console.error("Could not sync saved browser resources.", error);
+        setToast("A saved resource from another tab could not be loaded.");
+      }
+    }
+
+    restoreBrowserResources();
+    window.addEventListener("storage", syncBrowserResources);
+    return () => window.removeEventListener("storage", syncBrowserResources);
+  }, []);
+
+  useEffect(() => {
+    if (auth.liveKitReady) {
+      if (auth.loading || !auth.session) {
+        setMeetingSession(null);
+        return undefined;
+      }
+      let active = true;
+      const requestedMeeting = new URLSearchParams(window.location.search).get("meeting");
+      const withJoinLink = (meeting) => {
+        const joinUrl = new URL(window.location.href);
+        joinUrl.searchParams.set("app", "student");
+        joinUrl.searchParams.set("meeting", meeting.id);
+        return { ...meeting, link: joinUrl.toString() };
+      };
+      async function loadMeetings() {
+        try {
+          if (requestedMeeting) {
+            const result = await liveKitRequest(`/classrooms/${encodeURIComponent(requestedMeeting)}`, auth.session);
+            if (active) setMeetingSession(withJoinLink(result.meeting));
+          } else {
+            const result = await liveKitRequest("/classrooms", auth.session);
+            if (active) setMeetingSession(result.meetings?.[0] ? withJoinLink(result.meetings[0]) : null);
+          }
+        } catch (error) {
+          console.error("Could not load live classrooms.", error);
+          if (active) {
+            setMeetingSession(null);
+            setToast(error.message || "Your live classrooms could not be loaded.");
+          }
+        }
+      }
+      loadMeetings();
+      const refreshTimer = auth.role === "student" && !requestedMeeting
+        ? window.setInterval(loadMeetings, 20000)
+        : null;
+      return () => {
+        active = false;
+        if (refreshTimer) window.clearInterval(refreshTimer);
+      };
+    }
+
+    function restoreWorkspace() {
+      const requestedMeeting = new URLSearchParams(window.location.search).get("meeting");
+      try {
+        const savedMeeting = localStorage.getItem("rakini.classroom.meeting");
+        const parsedMeeting = savedMeeting ? JSON.parse(savedMeeting) : null;
+        if (parsedMeeting && (!requestedMeeting || parsedMeeting.id === requestedMeeting)) {
+          setMeetingSession(parsedMeeting);
+        } else if (requestedMeeting) {
+          setToast("This demo class link is not available in this browser.");
+        }
+      } catch (error) {
+        console.error("Could not restore the classroom session.", error);
+        setToast("The saved classroom session could not be restored.");
+      }
+    }
+
+    function syncWorkspace(event) {
+      try {
+        if (event.key === "rakini.classroom.meeting") {
+          setMeetingSession(event.newValue ? JSON.parse(event.newValue) : null);
+        }
+      } catch (error) {
+        console.error("Could not sync workspace data from another tab.", error);
+        setToast("A workspace update from another tab could not be loaded.");
+      }
+    }
+
+    restoreWorkspace();
+    window.addEventListener("storage", syncWorkspace);
+    return () => window.removeEventListener("storage", syncWorkspace);
+  }, [auth.liveKitReady, auth.loading, auth.session?.access_token]);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timeout = window.setTimeout(() => setToast(""), 3200);
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
+
+  const filteredStudents = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return students;
+    return students.filter((student) => `${student.name} ${student.id} ${student.className}`.toLowerCase().includes(term));
+  }, [search, students]);
+  const currentRole = roleMeta[activeRole];
+  const homePage = activeRole === "Teacher" ? "Dashboard" : activeRole === "Student" ? "Home" : "Overview";
+  const activeNavigation = activeRole === "Admin" ? navigation : roleNavigation[activeRole];
+
+  function navigate(name) {
+    setActivePage(name);
+    setMobileNavOpen(false);
+    setShowAppSwitcher(false);
+    if (name !== "My Digital Notebooks") setNotebookTarget(null);
+  }
+
+  function switchRole(role) {
+    setActiveRole(role);
+    setActivePage(role === "Teacher" ? "Dashboard" : role === "Student" ? "Home" : "Overview");
+    const url = new URL(window.location.href);
+    if (role === "Admin") url.searchParams.delete("app");
+    else url.searchParams.set("app", role.toLowerCase());
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    setShowAppSwitcher(false);
+    setShowProfile(false);
+    setShowNotifications(false);
+    setMobileNavOpen(false);
+    setNotebookTarget(null);
+  }
+
+  function saveMeeting(nextMeeting) {
+    setMeetingSession(nextMeeting);
+    if (!auth.liveKitReady) {
+      try {
+        localStorage.setItem("rakini.classroom.meeting", JSON.stringify(nextMeeting));
+      } catch (error) {
+        console.error("Could not save the classroom session.", error);
+        setToast("Class created in this tab, but could not be saved for student links.");
+      }
+    }
+  }
+
+  async function createMeeting({ classId, subject, className, scheduledAt, startNow }) {
+    if (auth.liveKitReady) {
+      if (auth.role !== "teacher") {
+        setToast("Sign in with a teacher account assigned to this class to create a live meeting.");
+        return;
+      }
+      try {
+        const result = await liveKitRequest("/classrooms", auth.session, {
+          method: "POST",
+          body: { classId, subject, className, scheduledAt, startNow },
+        });
+        const joinUrl = new URL(window.location.href);
+        joinUrl.searchParams.set("app", "student");
+        joinUrl.searchParams.set("meeting", result.meeting.id);
+        const nextMeeting = { ...result.meeting, link: joinUrl.toString() };
+        setMeetingSession(nextMeeting);
+        if (startNow) {
+          navigate("Live Classroom");
+          setToast("Live class started. Students assigned to this class can join now.");
+        } else {
+          setToast("Class scheduled. Enrolled students can see it in their Student App.");
+        }
+      } catch (error) {
+        console.error("Could not create the LiveKit classroom.", error);
+        setToast(error.message || "Could not create the live classroom.");
+      }
+      return;
+    }
+    const id = typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const joinUrl = new URL(window.location.href);
+    joinUrl.searchParams.set("app", "student");
+    joinUrl.searchParams.set("meeting", id);
+    const nextMeeting = {
+      id,
+      subject,
+      className,
+      scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+      status: startNow ? "live" : "scheduled",
+      link: joinUrl.toString(),
+      createdAt: new Date().toISOString(),
+    };
+    saveMeeting(nextMeeting);
+    if (startNow) {
+      navigate("Live Classroom");
+      setToast("Class started. Your whiteboard is ready.");
+    } else {
+      setToast("Class scheduled. The student join link is ready.");
+    }
+  }
+
+  async function startMeeting() {
+    if (!meetingSession) return;
+    if (auth.liveKitReady) {
+      if (meetingSession.status === "live") {
+        navigate("Live Classroom");
+        return;
+      }
+      try {
+        const result = await liveKitRequest(`/classrooms/${encodeURIComponent(meetingSession.id)}/start`, auth.session, { method: "POST" });
+        const joinUrl = new URL(window.location.href);
+        joinUrl.searchParams.set("app", "student");
+        joinUrl.searchParams.set("meeting", result.meeting.id);
+        setMeetingSession({ ...result.meeting, link: joinUrl.toString() });
+        navigate("Live Classroom");
+        setToast("Live class started. Students assigned to this class can join now.");
+      } catch (error) {
+        console.error("Could not start the LiveKit classroom.", error);
+        setToast(error.message || "Could not start the live classroom.");
+      }
+      return;
+    }
+    saveMeeting({ ...meetingSession, status: "live" });
+    navigate("Live Classroom");
+    setToast("Class started. Your whiteboard is ready.");
+  }
+
+  async function endMeeting() {
+    if (auth.liveKitReady && meetingSession) {
+      try {
+        const result = await liveKitRequest(`/classrooms/${encodeURIComponent(meetingSession.id)}/end`, auth.session, { method: "POST" });
+        setMeetingSession({ ...result.meeting, link: meetingSession.link });
+        navigate(activeRole === "Teacher" ? "Dashboard" : "Home");
+        setToast("Class ended and participants were disconnected.");
+      } catch (error) {
+        console.error("Could not end the LiveKit classroom.", error);
+        setToast(error.message || "Could not end the classroom.");
+      }
+      return;
+    }
+    if (meetingSession) saveMeeting({ ...meetingSession, status: "ended", endedAt: new Date().toISOString() });
+    navigate(activeRole === "Teacher" ? "Dashboard" : "Home");
+    setToast("Class ended. The board and published notes are saved in this browser.");
+  }
+
+  function joinMeeting(meetingId = meetingSession?.id) {
+    if (!meetingId || meetingSession?.id !== meetingId) {
+      setToast("This class is not available in the current browser.");
+      return;
+    }
+    if (meetingSession.status === "live" || sharedNotes?.meetingId === meetingId) {
+      navigate("Live Classroom");
+      return;
+    }
+    setToast("The teacher has not started this class yet.");
+  }
+
+  async function copyMeetingLink(link) {
+    try {
+      await navigator.clipboard.writeText(link);
+      setToast("Student join link copied.");
+    } catch (error) {
+      console.error("Could not copy the student join link.", error);
+      setToast("Copy was blocked. Select the visible link and copy it manually.");
+    }
+  }
+
+  function publishLectureNotes({ title, publishedAt }) {
+    if (!meetingSession) return;
+    const notes = {
+      meetingId: meetingSession.id,
+      title,
+      subject: meetingSession.subject,
+      className: meetingSession.className,
+      publishedAt,
+    };
+    setSharedNotes(notes);
+    try {
+      localStorage.setItem("rakini.classroom.notes", JSON.stringify(notes));
+      setToast("Lecture notes shared with students.");
+    } catch (error) {
+      console.error("Could not publish lecture notes.", error);
+      setToast("Notes are available in this tab, but could not be saved for students.");
+    }
+  }
+
+  function addTeacherResource(resource) {
+    const updated = [resource, ...teacherResources.filter((item) => item.id !== resource.id)];
+    setTeacherResources(updated);
+    try {
+      localStorage.setItem("rakini.digital-library.teacher-resources", JSON.stringify(updated.filter((item) => !sampleTeacherResources.some((sample) => sample.id === item.id))));
+      setToast(`${resource.title} was assigned to ${resource.board} · ${resource.className}.`);
+    } catch (error) {
+      console.error("Could not save teacher resource metadata.", error);
+      setToast("Resource added in this tab, but could not be saved for student views.");
+    }
+  }
+
+  function openStudentNotebook(subject) {
+    setNotebookTarget(subject);
+    navigate("My Digital Notebooks");
+  }
+
+  function addStudent(name, className) {
+    const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+    const id = `RK${Date.now().toString().slice(-8)}`;
+    setStudents((current) => [{ name, initials, color: "blue", id, className, attendance: "—", status: "Active" }, ...current]);
+    setShowStudentModal(false);
+    setActivePage("Students");
+    setToast(`${name} was added to the sample student list.`);
+  }
+
+  return (
+    <div className="app-shell">
+      {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
+      <aside className={`sidebar${mobileNavOpen ? " sidebar-open" : ""}`}>
+        <a className="brand" href="#" onClick={(event) => { event.preventDefault(); navigate(homePage); }}>
+          <span className="brand-mark"><span /><span /><span /><span /></span>
+          <span className="brand-copy"><strong>rakini</strong><small>SMART EDUCATION</small></span>
+        </a>
+        <div className="app-switcher">
+          <button className="institution-switcher" aria-expanded={showAppSwitcher} onClick={() => setShowAppSwitcher(!showAppSwitcher)}>
+            <span className="institution-avatar">R</span>
+            <span className="institution-copy"><strong>Riverdale Academy</strong><small>{currentRole.workspace}</small></span>
+            <ChevronDown size={15} />
+          </button>
+          {showAppSwitcher && <div className="app-switcher-menu">
+            <span className="switcher-heading">SWITCH APPLICATION</span>
+            {Object.entries(roleMeta).map(([role, meta]) => (
+              <button key={role} className={`switcher-option${activeRole === role ? " switcher-option-active" : ""}`} onClick={() => switchRole(role)}>
+                <span className={`switcher-mark switcher-mark-${role.toLowerCase()}`}>{role === "Admin" ? <LayoutDashboard size={15} /> : role === "Teacher" ? <UsersRound size={15} /> : <GraduationCap size={15} />}</span>
+                <span><strong>{meta.appName}</strong><small>{meta.title} workspace</small></span>
+                {activeRole === role && <Check size={15} />}
+              </button>
+            ))}
+          </div>}
+        </div>
+        <nav className="side-nav" aria-label="Main navigation">
+          {activeNavigation.map((group) => (
+            <div className="nav-group" key={group.label}>
+              <span className="nav-label">{group.label}</span>
+              {group.items.map(({ name, icon: Icon, badge }) => (
+                <button key={name} className={`nav-item${activePage === name ? " nav-active" : ""}`} onClick={() => navigate(name)}>
+                  <Icon size={17} strokeWidth={1.8} /><span>{name}</span>{badge && <span className="ai-badge">{badge}</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="help-card"><span className="help-sparkle"><Sparkles size={16} /></span><strong>Need a hand?</strong><p>Explore the Rakini help center.</p><button onClick={() => setToast("The help center will be available when your workspace is connected.")}>Visit help center <ArrowRight size={13} /></button></div>
+          <button className="profile-button" onClick={() => setShowProfile(!showProfile)}>
+            <Avatar initials={currentRole.initials} color="blue" /><span><strong>{currentRole.name}</strong><small>{currentRole.title}</small></span><MoreHorizontal size={18} />
+          </button>
+          {showProfile && <div className="profile-popover"><strong>{currentRole.name}</strong><span>{currentRole.title} account</span><button onClick={() => setToast("Profile settings are part of the connected workspace.")}>Account settings</button></div>}
+        </div>
+      </aside>
+
+      <main className="main-area">
+        <header className="topbar">
+          <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}><Menu size={20} /></button>
+          <div className="breadcrumb"><span>{currentRole.appName}</span><ChevronRight size={14} /><strong>{activePage}</strong></div>
+          <div className="topbar-actions">
+            {activeRole === "Admin" && <label className="search-box"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search students..." aria-label="Search students" /><kbd>⌘ K</kbd></label>}
+            <div className="notification-wrap">
+              <button className={`icon-button notification-button${showNotifications ? " notification-open" : ""}`} aria-label="Notifications" onClick={() => { setShowNotifications(!showNotifications); setShowProfile(false); }}><Bell size={18} /><i /></button>
+              {showNotifications && <div className="notification-popover"><div className="popover-heading"><strong>Notifications</strong><span>2 new</span></div><div className="notification-item"><span className="notification-dot violet" /><p><strong>New admission enquiry</strong><small>Grade 9 · 18 minutes ago</small></p></div><div className="notification-item"><span className="notification-dot amber" /><p><strong>Attendance needs review</strong><small>Grade 8B · 1 hour ago</small></p></div><button onClick={() => { setShowNotifications(false); setToast("You're all caught up."); }}>Mark all as read</button></div>}
+            </div>
+            <div className="topbar-divider" />
+            <button className="topbar-user" onClick={() => { setShowProfile(!showProfile); setShowNotifications(false); }}><Avatar initials={currentRole.initials} color="blue" small /><span>{currentRole.shortName}</span><ChevronDown size={14} /></button>
+          </div>
+        </header>
+
+        <div className="content-area">
+          {activeRole !== "Admin" && activePage === "Assignments" ? (
+            <Assignments key={activeRole} role={activeRole} auth={auth} />
+          ) : activeRole === "Teacher" && activePage === "Smart Classroom" ? (
+            <TeacherClassroomPage meeting={meetingSession} onCreate={createMeeting} onStart={startMeeting} onReview={() => navigate("Live Classroom")} onCopyLink={copyMeetingLink} auth={auth} />
+          ) : activeRole === "Student" && activePage === "Smart Classroom" ? (
+            <StudentClassroomPage meeting={meetingSession} sharedNotes={sharedNotes} onJoin={(id) => joinMeeting(id)} onCopyLink={copyMeetingLink} auth={auth} />
+          ) : activeRole === "Student" && activePage === "Digital Books" ? (
+            <StudentDigitalLibrary teacherResources={teacherResources} onOpenNotebook={openStudentNotebook} />
+          ) : activeRole === "Teacher" && activePage === "Digital Books" ? (
+            <TeacherDigitalLibrary resources={teacherResources} onAddResource={addTeacherResource} />
+          ) : activePage === "Live Classroom" ? (
+            <LiveClassroomPage
+              meeting={meetingSession}
+              role={activeRole}
+              sharedNotes={sharedNotes}
+              onEnd={endMeeting}
+              onLeave={() => navigate("Home")}
+              onCopyLink={copyMeetingLink}
+              onPublishNotes={publishLectureNotes}
+              onToast={setToast}
+              auth={auth}
+            />
+          ) : activeRole !== "Admin" ? (
+            activePage === homePage
+              ? activeRole === "Teacher"
+                ? <TeacherDashboard date={today} onNavigate={navigate} />
+                : <StudentDashboard date={today} meeting={meetingSession} sharedNotes={sharedNotes} onNavigate={navigate} onJoinMeeting={() => joinMeeting()} />
+              : activeRole === "Student" && activePage === "My Digital Notebooks"
+                ? <StudentNotebooks sharedNotes={sharedNotes} initialSubject={notebookTarget} onOpenSharedNotes={() => navigate("Smart Classroom")} />
+                : <RoleModulePage role={activeRole} name={activePage} onBack={() => navigate(homePage)} onNavigate={navigate} />
+          ) : activePage === "Overview" ? (
+            <>
+              <div className="page-heading overview-heading">
+                <div><span className="eyebrow">{today.toLocaleUpperCase("en-US")}</span><h1>Good morning, Priya <span className="wave">✦</span></h1><p>Here's what's happening at Riverdale Academy today.</p></div>
+                <button className="primary-button" onClick={() => setShowStudentModal(true)}><Plus size={17} />Add student</button>
+              </div>
+              <section className="stats-grid" aria-label="Institution summary">
+                <StatCard icon={GraduationCap} label="Total students" value="2,840" change="+8.2%" tone="stat-violet" />
+                <StatCard icon={UsersRound} label="Teaching staff" value="128" change="+4.6%" tone="stat-blue" />
+                <StatCard icon={CalendarCheck} label="Attendance today" value="94.2%" change="+2.4%" tone="stat-green" />
+                <StatCard icon={WalletCards} label="Fee collection" value="₹18.4L" change="-1.8%" tone="stat-orange" trend="down" />
+              </section>
+              <div className="overview-grid"><OverviewChart range={range} setRange={setRange} /><AttendanceCard date={today} /></div>
+              <div className="lower-grid">
+                <ScheduleCard date={today} />
+                <section className="panel insights-panel">
+                  <div className="panel-heading">
+                    <div className="insight-title"><span className="insight-icon"><Sparkles size={15} /></span><div><h2>AI insights</h2><p>Helpful signals for your school</p></div></div>
+                    <span className="demo-label">SAMPLE</span>
+                  </div>
+                  <div className="insight-card insight-purple"><span className="insight-mini-icon"><ArrowUpRight size={15} /></span><div><strong>Attendance is trending up</strong><p>Grade 10 attendance has improved by 4% this month.</p><button onClick={() => navigate("Analytics")}>Explore analytics <ArrowRight size={13} /></button></div></div>
+                  <div className="insight-card insight-green"><span className="insight-mini-icon"><Clock3 size={15} /></span><div><strong>3 applications need review</strong><p>Keep your admissions process moving this week.</p><button onClick={() => navigate("Admissions")}>Review applications <ArrowRight size={13} /></button></div></div>
+                  <p className="ai-disclaimer">Illustrative insights based on sample data.</p>
+                </section>
+              </div>
+              <StudentTable students={filteredStudents} onViewAll={() => navigate("Students")} />
+              <footer className="page-footer"><span>© 2025 Rakini Smart Education</span><span><span className="online-dot" /> All systems operational <span className="footer-separator">·</span> Demo workspace</span></footer>
+            </>
+          ) : activePage === "Students" ? (
+            <div className="students-page">
+              <div className="page-heading">
+                <div><span className="eyebrow">INSTITUTION</span><h1>Students</h1><p>Manage student profiles and academic records.</p></div>
+                <button className="primary-button" onClick={() => setShowStudentModal(true)}><Plus size={17} />Add student</button>
+              </div>
+              <section className="panel full-students-panel">
+                <div className="panel-heading"><div><h2>Student directory</h2><p>{students.length} student records in this demo</p></div><label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a student..." /></label></div>
+                <StudentTable students={filteredStudents} />
+              </section>
+            </div>
+          ) : (
+            <ModulePage name={activePage} onBack={() => navigate("Overview")} />
+          )}
+        </div>
+      </main>
+      {showStudentModal && <AddStudentModal onClose={() => setShowStudentModal(false)} onAdd={addStudent} />}
+      {toast && <div className="toast" role="status"><span><Check size={15} /></span>{toast}<button aria-label="Dismiss notification" onClick={() => setToast("")}><X size={15} /></button></div>}
+    </div>
+  );
+}
