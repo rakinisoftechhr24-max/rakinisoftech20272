@@ -16,11 +16,14 @@ import {
   FileCheck2,
   GraduationCap,
   LayoutDashboard,
+  MapPin,
   Menu,
   MoreHorizontal,
+  Pencil,
   Plus,
   Search,
   Sparkles,
+  Trash2,
   UserRoundPlus,
   UsersRound,
   WalletCards,
@@ -169,6 +172,16 @@ const initialCourses = [
   { id: "course-mathematics", title: "Mathematics", description: "Core mathematics for secondary students.", status: "active" },
   { id: "course-biology", title: "Biology", description: "Foundations of biology and living systems.", status: "active" },
   { id: "course-english", title: "English Literature", description: "Reading, writing, and literary studies.", status: "active" },
+];
+
+const timetableDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const initialTimetableEntries = [
+  { id: "timetable-math-algebra", courseId: "course-mathematics", subject: "Algebra", teacherId: "teacher-meera", day: "Monday", startTime: "09:00", endTime: "10:00", room: "Room 204" },
+  { id: "timetable-math-geometry", courseId: "course-mathematics", subject: "Geometry", teacherId: "teacher-meera", day: "Wednesday", startTime: "11:00", endTime: "12:00", room: "Room 204" },
+  { id: "timetable-biology-cell", courseId: "course-biology", subject: "Cell Biology", teacherId: "teacher-rohan", day: "Tuesday", startTime: "10:00", endTime: "11:00", room: "Lab 02" },
+  { id: "timetable-biology-ecology", courseId: "course-biology", subject: "Ecology", teacherId: "teacher-rohan", day: "Thursday", startTime: "11:00", endTime: "12:00", room: "Lab 02" },
+  { id: "timetable-english-literature", courseId: "course-english", subject: "Literature", teacherId: "teacher-nisha", day: "Monday", startTime: "11:00", endTime: "12:00", room: "Room 108" },
+  { id: "timetable-english-writing", courseId: "course-english", subject: "Writing Workshop", teacherId: "teacher-nisha", day: "Saturday", startTime: "09:00", endTime: "10:00", room: "Room 108" },
 ];
 
 const moduleInfo = {
@@ -514,7 +527,7 @@ function ClassAssignmentModal({ className, teachers, onClose, onSave }) {
   );
 }
 
-function CourseManagement({ courses, students, teachers, admissions, onAddCourse, onEditCourse, onArchiveCourse, onRestoreCourse, onDeleteCourse, onMoveStudent, onRemoveStudent }) {
+function CourseManagement({ courses, students, teachers, admissions, timetableEntries, onAddCourse, onEditCourse, onArchiveCourse, onRestoreCourse, onDeleteCourse, onMoveStudent, onRemoveStudent }) {
   const [selectedCourseId, setSelectedCourseId] = useState(null);
   const selectedCourse = courses.find((course) => course.id === selectedCourseId);
   const activeCourses = courses.filter((course) => course.status === "active");
@@ -562,7 +575,8 @@ function CourseManagement({ courses, students, teachers, admissions, onAddCourse
           {courses.map((course) => {
             const count = students.filter((student) => student.courseId === course.id).length;
             const admissionCount = admissions.filter((admission) => admission.courseId === course.id).length;
-            const hasRecords = count > 0 || admissionCount > 0;
+            const timetableCount = timetableEntries.filter((entry) => entry.courseId === course.id).length;
+            const hasRecords = count > 0 || admissionCount > 0 || timetableCount > 0;
             return (
               <article className="course-card" key={course.id}>
                 <div className="course-card-heading"><span className="course-icon"><BookOpen size={17} /></span><span className={`course-status course-status-${course.status}`}>{course.status === "active" ? "Available" : "Archived"}</span></div>
@@ -575,9 +589,9 @@ function CourseManagement({ courses, students, teachers, admissions, onAddCourse
                   {course.status === "active"
                     ? <button className="secondary-button" onClick={() => onArchiveCourse(course.id)}>Archive</button>
                     : <button className="secondary-button" onClick={() => onRestoreCourse(course.id)}>Restore</button>}
-                  <button className="danger-button" disabled={hasRecords} title={hasRecords ? "Archive this course to preserve its admission records." : "Delete this empty course."} onClick={() => onDeleteCourse(course.id)}>Delete</button>
+                  <button className="danger-button" disabled={hasRecords} title={hasRecords ? "Archive this course to preserve its records." : "Delete this empty course."} onClick={() => onDeleteCourse(course.id)}>Delete</button>
                 </div>
-                {hasRecords && <small className="course-retention-note">Delete is disabled while course records exist. Archive to preserve them.</small>}
+                {hasRecords && <small className="course-retention-note">Delete is disabled while enrollment, admission, or timetable records exist. Archive to preserve them.</small>}
               </article>
             );
           })}
@@ -697,6 +711,136 @@ function CourseEditorModal({ course, onClose, onSave }) {
   );
 }
 
+function TimetableManagement({ courses, teachers, entries, onSaveEntry, onDeleteEntry }) {
+  const [selectedCourseId, setSelectedCourseId] = useState(null);
+  const [editingEntry, setEditingEntry] = useState(null);
+  const selectedCourse = courses.find((course) => course.id === selectedCourseId);
+  const courseEntries = entries.filter((entry) => entry.courseId === selectedCourse?.id);
+
+  function openEntryEditor(entry = null) {
+    setEditingEntry(entry || {});
+  }
+
+  return (
+    <div className="students-page timetable-page">
+      {!selectedCourse ? <>
+        <div className="page-heading">
+          <div><span className="eyebrow">INSTITUTION · SCHEDULING</span><h1>Course Timetables</h1><p>Select a course to view and manage its weekly timetable.</p></div>
+        </div>
+        <section className="timetable-course-grid" aria-label="Courses and their timetables">
+          {courses.map((course) => {
+            const count = entries.filter((entry) => entry.courseId === course.id).length;
+            return (
+              <button type="button" className="panel timetable-course-card" key={course.id} onClick={() => setSelectedCourseId(course.id)}>
+                <span className="course-icon"><CalendarDays size={17} /></span>
+                <span className="timetable-course-copy"><strong>{course.title}</strong><small>{count} scheduled {count === 1 ? "session" : "sessions"} · Monday to Saturday</small></span>
+                <span className={`course-status course-status-${course.status}`}>{course.status === "active" ? "Active" : "Archived"}</span>
+                <ChevronRight size={16} />
+              </button>
+            );
+          })}
+          {courses.length === 0 && <div className="panel course-empty-state"><BookOpen size={22} /><strong>No courses available</strong><span>Add courses before creating timetables.</span></div>}
+        </section>
+      </> : <>
+        <div className="page-heading timetable-heading">
+          <div><span className="eyebrow">COURSE TIMETABLE</span><h1>{selectedCourse.title}</h1><p>Weekly schedule · Monday to Saturday</p></div>
+          <div className="timetable-heading-actions">
+            <button type="button" className="secondary-button" onClick={() => setSelectedCourseId(null)}><ChevronRight className="back-icon" size={16} />All courses</button>
+            <button type="button" className="primary-button" disabled={selectedCourse.status !== "active" || teachers.length === 0} title={teachers.length === 0 ? "Add a teacher before scheduling sessions." : selectedCourse.status !== "active" ? "Restore this course to add sessions." : undefined} onClick={() => openEntryEditor()}><Plus size={16} />Add timetable entry</button>
+          </div>
+        </div>
+        {selectedCourse.status === "archived" && <div className="timetable-archived-note">This course is archived. Existing timetable entries are available to view and edit, but new sessions cannot be added.</div>}
+        {teachers.length === 0 && selectedCourse.status === "active" && <div className="timetable-archived-note">Add a teacher profile before creating timetable entries.</div>}
+        <div className="timetable-week-scroll">
+          <div className="timetable-week" aria-label={`${selectedCourse.title} weekly timetable`}>
+            {timetableDays.map((day) => {
+              const dayEntries = courseEntries.filter((entry) => entry.day === day).sort((a, b) => a.startTime.localeCompare(b.startTime));
+              return (
+                <section className="timetable-day" key={day}>
+                  <h2>{day}</h2>
+                  <div className="timetable-day-entries">
+                    {dayEntries.map((entry) => {
+                      const teacher = teachers.find((item) => item.id === entry.teacherId);
+                      return (
+                        <article className="timetable-entry-card" key={entry.id}>
+                          <span className="timetable-entry-time"><Clock3 size={12} />{entry.startTime}–{entry.endTime}</span>
+                          <strong>{entry.subject}</strong>
+                          <span className="timetable-entry-teacher">{teacher ? <Avatar initials={teacher.initials} color={teacher.color} small /> : null}{teacher?.name || "Teacher unavailable"}</span>
+                          {entry.room && <span className="timetable-entry-room"><MapPin size={11} />{entry.room}</span>}
+                          <div className="timetable-entry-actions">
+                            <button type="button" aria-label={`Edit ${entry.subject}`} onClick={() => openEntryEditor(entry)}><Pencil size={12} />Edit</button>
+                            <button type="button" aria-label={`Delete ${entry.subject}`} onClick={() => onDeleteEntry(entry.id)}><Trash2 size={12} />Delete</button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                    {dayEntries.length === 0 && <span className="timetable-day-empty">No sessions</span>}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </div>
+      </>}
+      {editingEntry && selectedCourse && <TimetableEntryModal course={selectedCourse} teachers={teachers} entry={editingEntry.id ? editingEntry : null} onClose={() => setEditingEntry(null)} onSave={(entry) => onSaveEntry(entry)} />}
+    </div>
+  );
+}
+
+function TimetableEntryModal({ course, teachers, entry, onClose, onSave }) {
+  const [subject, setSubject] = useState(entry?.subject || "");
+  const [teacherId, setTeacherId] = useState(entry?.teacherId || teachers[0]?.id || "");
+  const [day, setDay] = useState(entry?.day || timetableDays[0]);
+  const [startTime, setStartTime] = useState(entry?.startTime || "");
+  const [endTime, setEndTime] = useState(entry?.endTime || "");
+  const [room, setRoom] = useState(entry?.room || "");
+
+  function submit(event) {
+    event.preventDefault();
+    if (onSave({
+      ...entry,
+      courseId: course.id,
+      subject: subject.trim(),
+      teacherId,
+      day,
+      startTime,
+      endTime,
+      room: room.trim(),
+    })) onClose();
+  }
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="modal timetable-entry-modal" role="dialog" aria-modal="true" aria-labelledby="timetable-entry-title">
+        <button type="button" className="icon-button modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button>
+        <div className="modal-icon"><CalendarDays size={20} /></div>
+        <span className="eyebrow">{course.title}</span>
+        <h2 id="timetable-entry-title">{entry ? "Edit timetable entry" : "Add timetable entry"}</h2>
+        <p>Set the subject, teacher, day, time, and room for this course.</p>
+        <form onSubmit={submit}>
+          <label htmlFor="timetable-subject">Subject name</label>
+          <input id="timetable-subject" autoFocus required maxLength={100} value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="e.g. Algebra" />
+          <label htmlFor="timetable-teacher">Assigned teacher</label>
+          <select id="timetable-teacher" required value={teacherId} onChange={(event) => setTeacherId(event.target.value)}>
+            {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name} · {teacher.title}</option>)}
+          </select>
+          <label htmlFor="timetable-day">Day</label>
+          <select id="timetable-day" value={day} onChange={(event) => setDay(event.target.value)}>
+            {timetableDays.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+          <div className="timetable-time-fields">
+            <div><label htmlFor="timetable-start">Start time</label><input id="timetable-start" type="time" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></div>
+            <div><label htmlFor="timetable-end">End time</label><input id="timetable-end" type="time" required value={endTime} onChange={(event) => setEndTime(event.target.value)} /></div>
+          </div>
+          <label htmlFor="timetable-room">Classroom or lecture room <span>(optional)</span></label>
+          <input id="timetable-room" maxLength={80} value={room} onChange={(event) => setRoom(event.target.value)} placeholder="e.g. Room 204" />
+          <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button"><Check size={15} />Save entry</button></div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
 function AttendanceCard({ date }) {
   return (
     <section className="panel attendance-panel">
@@ -745,7 +889,7 @@ function OverviewChart({ range, setRange }) {
   );
 }
 
-function ScheduleCard({ date }) {
+function ScheduleCard({ date, onOpenTimetable }) {
   return (
     <section className="panel schedule-panel">
       <div className="panel-heading">
@@ -764,7 +908,7 @@ function ScheduleCard({ date }) {
           </div>
         ))}
       </div>
-      <button className="panel-link">Open full timetable <ArrowRight size={14} /></button>
+      <button className="panel-link" onClick={onOpenTimetable}>Open full timetable <ArrowRight size={14} /></button>
     </section>
   );
 }
@@ -1058,6 +1202,7 @@ export default function App() {
   const [students, setStudents] = useState(initialStudents);
   const [courses, setCourses] = useState(initialCourses);
   const [teachers, setTeachers] = useState(initialTeachers);
+  const [timetableEntries, setTimetableEntries] = useState(initialTimetableEntries);
   const [admissions, setAdmissions] = useState([]);
   const [search, setSearch] = useState("");
   const [studentModalClass, setStudentModalClass] = useState(classOptions[0]);
@@ -1510,9 +1655,10 @@ export default function App() {
     if (!course || course.status === "archived") return;
     const enrollmentCount = students.filter((student) => student.courseId === courseId).length;
     const admissionCount = admissions.filter((admission) => admission.courseId === courseId).length;
+    const timetableCount = timetableEntries.filter((entry) => entry.courseId === courseId).length;
     setCourses((current) => current.map((item) => item.id === courseId ? { ...item, status: "archived" } : item));
-    setToast(enrollmentCount || admissionCount
-      ? `${course.title} was archived; student enrollments and admission records were preserved.`
+    setToast(enrollmentCount || admissionCount || timetableCount
+      ? `${course.title} was archived; enrollment, admission, and timetable records were preserved.`
       : `${course.title} was archived and is no longer open for enrollment.`);
   }
 
@@ -1526,7 +1672,9 @@ export default function App() {
   function deleteCourse(courseId) {
     const course = courses.find((item) => item.id === courseId);
     if (!course) return;
-    if (students.some((student) => student.courseId === courseId) || admissions.some((admission) => admission.courseId === courseId)) {
+    if (students.some((student) => student.courseId === courseId)
+      || admissions.some((admission) => admission.courseId === courseId)
+      || timetableEntries.some((entry) => entry.courseId === courseId)) {
       archiveCourse(courseId);
       return;
     }
@@ -1544,6 +1692,50 @@ export default function App() {
     }
     setStudents((current) => current.map((item) => item.id === studentId ? { ...item, courseId } : item));
     setToast(course ? `${student.name} was moved to ${course.title}.` : `${student.name} was removed from the course.`);
+  }
+
+  function saveTimetableEntry(entry) {
+    const existing = entry.id ? timetableEntries.find((item) => item.id === entry.id) : null;
+    const course = courses.find((item) => item.id === entry.courseId);
+    const teacher = teachers.find((item) => item.id === entry.teacherId);
+    if (!course || (course.status !== "active" && !existing) || !teacher) {
+      setToast("Choose an active course and an available teacher for this timetable entry.");
+      return false;
+    }
+    if (!entry.subject.trim() || !timetableDays.includes(entry.day)
+      || !/^([01]\d|2[0-3]):[0-5]\d$/.test(entry.startTime)
+      || !/^([01]\d|2[0-3]):[0-5]\d$/.test(entry.endTime)
+      || entry.startTime >= entry.endTime) {
+      setToast("Enter a subject, valid day, and an end time later than the start time.");
+      return false;
+    }
+    const conflict = timetableEntries.some((item) => item.id !== entry.id
+      && item.day === entry.day
+      && (item.courseId === entry.courseId || item.teacherId === entry.teacherId)
+      && entry.startTime < item.endTime
+      && item.startTime < entry.endTime);
+    if (conflict) {
+      setToast("This time overlaps another session for the selected course or teacher.");
+      return false;
+    }
+    const savedEntry = {
+      ...entry,
+      id: existing?.id || `timetable-${Date.now()}`,
+      subject: entry.subject.trim(),
+      room: entry.room.trim(),
+    };
+    setTimetableEntries((current) => existing
+      ? current.map((item) => item.id === existing.id ? savedEntry : item)
+      : [...current, savedEntry]);
+    setToast(`${savedEntry.subject} was ${existing ? "updated" : "added"} to the ${course.title} timetable.`);
+    return true;
+  }
+
+  function deleteTimetableEntry(entryId) {
+    const entry = timetableEntries.find((item) => item.id === entryId);
+    if (!entry) return;
+    setTimetableEntries((current) => current.filter((item) => item.id !== entryId));
+    setToast(`${entry.subject} was removed from the timetable.`);
   }
 
   function enrollCurrentStudent(courseId) {
@@ -1710,7 +1902,7 @@ export default function App() {
               </section>
               <div className="overview-grid"><OverviewChart range={range} setRange={setRange} /><AttendanceCard date={today} /></div>
               <div className="lower-grid">
-                <ScheduleCard date={today} />
+                <ScheduleCard date={today} onOpenTimetable={() => navigate("Timetable")} />
                 <section className="panel insights-panel">
                   <div className="panel-heading">
                     <div className="insight-title"><span className="insight-icon"><Sparkles size={15} /></span><div><h2>AI insights</h2><p>Helpful signals for your school</p></div></div>
@@ -1724,6 +1916,10 @@ export default function App() {
               <StudentTable students={filteredStudents} teachers={teachers} courses={courses} onViewAll={() => navigate("Students")} />
               <footer className="page-footer"><span>© 2025 Rakini Smart Education</span><span><span className="online-dot" /> All systems operational <span className="footer-separator">·</span> Demo workspace</span></footer>
             </>
+          ) : activePage === "Timetable" ? (
+            auth.configured && auth.role !== "admin"
+              ? <section className="panel teacher-empty-panel">Administrator access is required to manage course timetables.</section>
+              : <TimetableManagement courses={courses} teachers={teachers} entries={timetableEntries} onSaveEntry={saveTimetableEntry} onDeleteEntry={deleteTimetableEntry} />
           ) : activePage === "Courses" ? (
             auth.configured && auth.role !== "admin"
               ? <section className="panel teacher-empty-panel">Administrator access is required to manage courses and enrollments.</section>
@@ -1732,6 +1928,7 @@ export default function App() {
               students={students}
               teachers={teachers}
               admissions={admissions}
+              timetableEntries={timetableEntries}
               onAddCourse={() => { setEditingCourse(null); setShowCourseModal(true); }}
               onEditCourse={(course) => { setEditingCourse(course); setShowCourseModal(true); }}
               onArchiveCourse={archiveCourse}

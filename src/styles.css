@@ -576,6 +576,36 @@ td { height: 45px; padding: 7px 13px; border-top: 1px solid #f1f1f5; color: #646
 .course-card-student > .primary-button, .course-card-student > .secondary-button { width: 100%; margin-top: 12px; }
 .course-card-student > .primary-button:disabled { cursor: not-allowed; opacity: .55; }
 .course-enrollment-limit { margin: 12px 0 0; color: #9294a6; font-size: 8px; }
+.timetable-course-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.timetable-course-card { display: flex; align-items: center; gap: 10px; padding: 14px; color: inherit; text-align: left; transition: .15s ease; }
+.timetable-course-card:hover { border-color: #d7d5f3; background: #fcfbff; }
+.timetable-course-card > .course-icon { color: #6965ca; }
+.timetable-course-card > svg:last-child { flex: 0 0 auto; color: #a1a2b1; }
+.timetable-course-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 5px; }
+.timetable-course-copy strong { color: #45475b; font-size: 10px; font-weight: 600; }
+.timetable-course-copy small { color: #999bad; font-size: 8px; }
+.timetable-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.timetable-archived-note { padding: 10px 12px; margin-bottom: 12px; border: 1px solid #ececf2; border-radius: 7px; color: #77798d; background: #fff; font-size: 9px; }
+.timetable-week-scroll { overflow-x: auto; padding-bottom: 4px; }
+.timetable-week { display: grid; min-width: 960px; grid-template-columns: repeat(6, minmax(145px, 1fr)); gap: 8px; }
+.timetable-day { min-height: 260px; padding: 9px; border: 1px solid #eceef3; border-radius: 8px; background: #fafafd; }
+.timetable-day > h2 { padding: 2px 3px 8px; margin: 0; border-bottom: 1px solid #eceef3; color: #55576b; font: 700 9px "Manrope", sans-serif; }
+.timetable-day-entries { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.timetable-entry-card { display: flex; flex-direction: column; gap: 7px; padding: 9px; border: 1px solid #e8e7f6; border-left: 2px solid #807bd7; border-radius: 6px; background: #fff; }
+.timetable-entry-time, .timetable-entry-room { display: flex; align-items: center; gap: 4px; color: #77798d; font-size: 8px; }
+.timetable-entry-time svg { color: #716dcc; }
+.timetable-entry-card > strong { color: #45475b; font-size: 9px; }
+.timetable-entry-teacher { display: flex; align-items: center; gap: 5px; color: #77798d; font-size: 8px; }
+.timetable-entry-room svg { color: #999bad; }
+.timetable-entry-actions { display: flex; gap: 5px; padding-top: 5px; border-top: 1px solid #f0f0f4; }
+.timetable-entry-actions button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px; border: 0; border-radius: 4px; color: #6864c3; background: #f5f4ff; font-size: 7px; }
+.timetable-entry-actions button:last-child { color: #b36158; background: #fff5f3; }
+.timetable-day-empty { padding: 8px 2px; color: #b0b1bd; font-size: 8px; }
+.timetable-time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.timetable-time-fields > div { display: flex; min-width: 0; flex-direction: column; }
+.timetable-time-fields input { width: 100%; }
+.timetable-entry-modal { max-height: calc(100vh - 40px); overflow-y: auto; }
+.timetable-entry-modal label > span { color: #a1a2b1; font-weight: 400; }
 .danger-button { display: inline-flex; align-items: center; justify-content: center; min-height: 31px; padding: 0 9px; border: 1px solid #f0deda; border-radius: 6px; color: #b36158; background: #fff; font-size: 8px; font-weight: 600; white-space: nowrap; }
 .danger-button:hover:not(:disabled) { border-color: #e8c3bd; background: #fff8f6; }
 .danger-button:disabled { cursor: not-allowed; opacity: .5; }
@@ -596,6 +626,13 @@ td { height: 45px; padding: 7px 13px; border-top: 1px solid #f1f1f5; color: #646
 .toast > span { display: grid; width: 21px; height: 21px; flex: 0 0 auto; place-items: center; border-radius: 6px; color: #4b9b76; background: #eaf7ef; }
 .toast > button { display: grid; flex: 0 0 auto; place-items: center; padding: 2px; margin-left: 4px; border: 0; color: #989aaa; background: transparent; }
 .mobile-scrim { display: none; }
+
+@media (max-width: 640px) {
+  .timetable-course-grid { grid-template-columns: 1fr; }
+  .timetable-heading { align-items: flex-start; flex-direction: column; }
+  .timetable-heading-actions { width: 100%; }
+  .timetable-heading-actions button { flex: 1; }
+}
 
 @media (min-width: 1500px) {
   .content-area, .topbar { padding-right: 52px; padding-left: 52px; }

@@ -11,7 +11,10 @@ guardian contact details to the corresponding class in the student directory.
 The Admin Panel also provides a course catalog with editable active and archived
 courses, course-wise enrollment counts, student rosters, and admission history.
 Only active courses are offered for enrollment, and each student can be enrolled
-in one course at a time.
+in one course at a time. The Timetable Panel provides a separate Monday-to-
+Saturday schedule for each course, with editable subject, teacher, day, time,
+and room details. Conflicting sessions for the same course or teacher are
+rejected.
 The Staff section provides a teacher directory, editable multi-class
 assignments, class-wise rosters, and teacher views limited to their assigned
 classes. Student-to-teacher mapping is derived from each student's class.
@@ -105,8 +108,9 @@ Create a production build with `npm run build`.
 ## Prototype scope
 
 This is a frontend MVP using sample institution, teacher, and student data.
-Admission applications, student records, course catalogs, and enrollments
-update the in-memory demo workspace; they are not persisted after a reload.
+Admission applications, student records, course catalogs, enrollments, and
+timetables update the in-memory demo workspace; they are not persisted after a
+reload.
 Teacher profiles and class assignments are also held in memory and are not
 server-synced; a production deployment needs a backend with role-based
 authorization for these records. The AI insights
