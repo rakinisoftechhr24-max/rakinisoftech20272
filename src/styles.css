@@ -536,6 +536,49 @@ td { height: 45px; padding: 7px 13px; border-top: 1px solid #f1f1f5; color: #646
 .admissions-empty svg { color: #7772d4; }
 .admissions-empty strong { color: #55576b; font-size: 10px; }
 .admissions-empty span { font-size: 9px; }
+.course-overview-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.course-overview-metrics .panel { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; }
+.course-overview-metrics span { color: #85879a; font-size: 9px; }
+.course-overview-metrics strong { color: #292b40; font: 700 20px/1.1 "Manrope", sans-serif; }
+.course-catalog-panel > .panel-heading { padding-bottom: 14px; }
+.course-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 12px; }
+.course-card { display: flex; min-width: 0; flex-direction: column; padding: 14px; border: 1px solid #eceef3; border-radius: 9px; background: #fff; }
+.course-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.course-icon { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 8px; color: #6965ca; background: #f0efff; }
+.course-status { display: inline-flex; align-items: center; width: fit-content; padding: 5px 8px; border-radius: 20px; font-size: 8px; font-weight: 600; white-space: nowrap; }
+.course-status-active { color: #4b9271; background: #edf8f2; }
+.course-status-archived { color: #88899a; background: #f1f1f5; }
+.course-card h3 { margin: 13px 0 5px; color: #3e4054; font: 700 13px "Manrope", sans-serif; }
+.course-card > p { min-height: 36px; margin: 0; color: #9294a6; font-size: 9px; line-height: 1.55; }
+.course-card-count { display: flex; align-items: baseline; gap: 6px; margin-top: 13px; color: #9294a6; font-size: 8px; }
+.course-card-heading .course-card-count { margin-top: 0; }
+.course-card-count strong { color: #4c4e62; font: 700 17px "Manrope", sans-serif; }
+.course-card-count small { color: #9294a6; font-size: 8px; }
+.course-view-button { justify-content: space-between; width: 100%; padding: 10px 0; margin-top: 8px; border-top: 1px solid #f0f0f4; }
+.course-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.course-card-actions .secondary-button, .course-card-actions .danger-button { min-height: 29px; flex: 1; padding: 0 8px; font-size: 8px; }
+.course-retention-note { margin-top: 8px; color: #999bad; font-size: 7px; line-height: 1.4; }
+.course-empty-state { display: flex; min-height: 150px; grid-column: 1 / -1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #999bad; text-align: center; }
+.course-empty-state svg { color: #7772d4; }
+.course-empty-state strong { color: #55576b; font-size: 10px; }
+.course-empty-state span { font-size: 9px; }
+.course-detail-summary { display: flex; align-items: center; gap: 25px; padding: 14px 16px; margin-bottom: 14px; border: 1px solid #eceef3; border-radius: 9px; background: #fff; }
+.course-detail-summary > div { display: flex; flex-direction: column; gap: 6px; }
+.course-detail-summary > div span { color: #999bad; font-size: 8px; }
+.course-detail-summary > div strong { font-size: 9px; }
+.course-detail-summary > .secondary-button { margin-left: auto; }
+.course-enrollment-panel { margin-bottom: 14px; }
+.course-enrollment-select { min-width: 150px; max-width: 220px; height: 30px; padding: 0 7px; border: 1px solid #ececf2; border-radius: 5px; color: #55576b; background: #fff; font-size: 8px; }
+.student-current-course { display: flex; align-items: center; gap: 10px; padding: 12px; margin-bottom: 14px; border: 1px solid #e8e7f7; border-radius: 9px; background: #fbfaff; }
+.student-current-course > span:nth-child(2) { display: flex; flex: 1; flex-direction: column; gap: 4px; }
+.student-current-course small { color: #999bad; font-size: 8px; }
+.student-current-course strong { color: #45475b; font-size: 10px; }
+.course-card-student > .primary-button, .course-card-student > .secondary-button { width: 100%; margin-top: 12px; }
+.course-card-student > .primary-button:disabled { cursor: not-allowed; opacity: .55; }
+.course-enrollment-limit { margin: 12px 0 0; color: #9294a6; font-size: 8px; }
+.danger-button { display: inline-flex; align-items: center; justify-content: center; min-height: 31px; padding: 0 9px; border: 1px solid #f0deda; border-radius: 6px; color: #b36158; background: #fff; font-size: 8px; font-weight: 600; white-space: nowrap; }
+.danger-button:hover:not(:disabled) { border-color: #e8c3bd; background: #fff8f6; }
+.danger-button:disabled { cursor: not-allowed; opacity: .5; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: #1d203b66; backdrop-filter: blur(3px); }
 .modal { position: relative; width: min(100%, 400px); padding: 25px; border: 1px solid #eeeff4; border-radius: 13px; background: #fff; box-shadow: 0 24px 70px #17192d40; animation: rise-in .16s ease-out; }
 .modal-close { position: absolute; top: 14px; right: 14px; }
@@ -545,7 +588,9 @@ td { height: 45px; padding: 7px 13px; border-top: 1px solid #f1f1f5; color: #646
 .modal form { display: flex; flex-direction: column; }
 .modal label { margin: 0 0 6px; color: #5d5f73; font-size: 10px; font-weight: 600; }
 .modal input, .modal select { height: 38px; padding: 0 10px; margin-bottom: 14px; border: 1px solid #e8e9f0; border-radius: 6px; outline: none; color: #434558; background: white; font-size: 10px; }
+.modal textarea { min-height: 90px; padding: 9px 10px; margin-bottom: 14px; border: 1px solid #e8e9f0; border-radius: 6px; outline: none; color: #434558; background: white; font: 10px/1.5 "DM Sans", sans-serif; resize: vertical; }
 .modal input:focus, .modal select:focus { border-color: #9995e7; box-shadow: 0 0 0 3px #f2f1ff; }
+.modal textarea:focus { border-color: #9995e7; box-shadow: 0 0 0 3px #f2f1ff; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; }
 .toast { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: flex; align-items: center; max-width: min(420px, calc(100vw - 32px)); gap: 9px; padding: 11px 13px; border: 1px solid #e6eee9; border-radius: 9px; color: #515c57; background: #fff; box-shadow: 0 10px 35px #2527421c; font-size: 10px; animation: rise-in .2s ease-out; }
 .toast > span { display: grid; width: 21px; height: 21px; flex: 0 0 auto; place-items: center; border-radius: 6px; color: #4b9b76; background: #eaf7ef; }

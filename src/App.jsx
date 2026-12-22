@@ -142,11 +142,11 @@ const rolePageInfo = {
 };
 
 const initialStudents = [
-  { name: "Aarav Sharma", initials: "AS", color: "lavender", id: "RK20240081", className: "Grade 10 · A", attendance: "96%", status: "Active" },
-  { name: "Ananya Patel", initials: "AP", color: "peach", id: "RK20240076", className: "Grade 9 · B", attendance: "92%", status: "Active" },
-  { name: "Vivaan Mehta", initials: "VM", color: "mint", id: "RK20240069", className: "Grade 10 · A", attendance: "88%", status: "Review" },
-  { name: "Diya Kapoor", initials: "DK", color: "blue", id: "RK20240054", className: "Grade 8 · C", attendance: "98%", status: "Active" },
-  { name: "Ishaan Rao", initials: "IR", color: "rose", id: "RK20240041", className: "Grade 9 · A", attendance: "85%", status: "Review" },
+  { name: "Aarav Sharma", initials: "AS", color: "lavender", id: "RK20240081", className: "Grade 10 · A", courseId: null, attendance: "96%", status: "Active" },
+  { name: "Ananya Patel", initials: "AP", color: "peach", id: "RK20240076", className: "Grade 9 · B", courseId: "course-biology", attendance: "92%", status: "Active" },
+  { name: "Vivaan Mehta", initials: "VM", color: "mint", id: "RK20240069", className: "Grade 10 · A", courseId: "course-mathematics", attendance: "88%", status: "Review" },
+  { name: "Diya Kapoor", initials: "DK", color: "blue", id: "RK20240054", className: "Grade 8 · C", courseId: "course-english", attendance: "98%", status: "Active" },
+  { name: "Ishaan Rao", initials: "IR", color: "rose", id: "RK20240041", className: "Grade 9 · A", courseId: "course-biology", attendance: "85%", status: "Review" },
 ];
 
 const classOptions = [
@@ -163,6 +163,12 @@ const initialTeachers = [
   { id: "teacher-meera", name: "Meera Shah", title: "Mathematics Teacher", email: "meera.shah@riverdale.edu", initials: "MS", color: "lavender", classNames: ["Grade 10 · A"] },
   { id: "teacher-rohan", name: "Rohan Desai", title: "Science Teacher", email: "rohan.desai@riverdale.edu", initials: "RD", color: "mint", classNames: ["Grade 9 · B"] },
   { id: "teacher-nisha", name: "Nisha Verma", title: "English Teacher", email: "nisha.verma@riverdale.edu", initials: "NV", color: "peach", classNames: ["Grade 8 · C"] },
+];
+
+const initialCourses = [
+  { id: "course-mathematics", title: "Mathematics", description: "Core mathematics for secondary students.", status: "active" },
+  { id: "course-biology", title: "Biology", description: "Foundations of biology and living systems.", status: "active" },
+  { id: "course-english", title: "English Literature", description: "Reading, writing, and literary studies.", status: "active" },
 ];
 
 const moduleInfo = {
@@ -265,7 +271,7 @@ function StatCard({ icon: Icon, label, value, change, tone, trend = "up" }) {
   );
 }
 
-function StudentTable({ students, teachers = [], onViewAll, limit = 5, showHeading = true }) {
+function StudentTable({ students, teachers = [], courses = [], onViewAll, limit = 5, showHeading = true }) {
   return (
     <section className="panel students-panel">
       {showHeading && <div className="panel-heading">
@@ -274,20 +280,21 @@ function StudentTable({ students, teachers = [], onViewAll, limit = 5, showHeadi
       </div>}
       <div className="table-scroll">
         <table>
-          <thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Assigned teachers</th><th>Attendance</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Course</th><th>Assigned teachers</th><th>Attendance</th><th>Status</th><th /></tr></thead>
           <tbody>
             {students.slice(0, limit ?? students.length).map((student) => (
               <tr key={student.id}>
                 <td><div className="student-name"><Avatar initials={student.initials} color={student.color} small /><span><strong>{student.name}</strong>{(student.guardianName || student.contact) && <small>{[student.guardianName, student.contact].filter(Boolean).join(" · ")}</small>}</span></div></td>
                 <td className="muted-cell">{student.id}</td>
                 <td>{student.className}</td>
+                <td>{courses.find((course) => course.id === student.courseId)?.title || "Not enrolled"}</td>
                 <td>{teachers.filter((teacher) => teacher.classNames.includes(student.className)).map((teacher) => teacher.name).join(", ") || "Unassigned"}</td>
                 <td><span className="attendance-value">{student.attendance}</span></td>
                 <td><span className={`status-pill ${student.status === "Active" ? "status-active" : "status-review"}`}><i />{student.status}</span></td>
                 <td><button className="icon-button row-menu" aria-label={`More options for ${student.name}`}><MoreHorizontal size={17} /></button></td>
               </tr>
             ))}
-            {students.length === 0 && <tr><td className="empty-row" colSpan="7">No students match your search.</td></tr>}
+            {students.length === 0 && <tr><td className="empty-row" colSpan="8">No students match your search.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -295,7 +302,7 @@ function StudentTable({ students, teachers = [], onViewAll, limit = 5, showHeadi
   );
 }
 
-function StudentDirectory({ students, teachers, search, onAddStudent }) {
+function StudentDirectory({ students, teachers, courses, search, onAddStudent }) {
   const [selectedClass, setSelectedClass] = useState("All classes");
   const [selectedTeacher, setSelectedTeacher] = useState("all");
   const classes = ["All classes", ...new Set([...classOptions, ...students.map((student) => student.className)])];
@@ -335,37 +342,43 @@ function StudentDirectory({ students, teachers, search, onAddStudent }) {
             {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
           </select>
         </label>
-        <StudentTable students={visibleStudents} teachers={teachers} limit={null} showHeading={false} />
+        <StudentTable students={visibleStudents} teachers={teachers} courses={courses} limit={null} showHeading={false} />
       </section>
     </div>
   );
 }
 
-function AdmissionsPage({ admissions, onNewApplication, onCompleteAdmission }) {
+function AdmissionsPage({ admissions, courses, onNewApplication, onCompleteAdmission, onCancelAdmission }) {
   const admittedCount = admissions.filter((admission) => admission.status === "Admitted").length;
   return (
     <div className="students-page">
       <div className="page-heading">
         <div><span className="eyebrow">INSTITUTION</span><h1>Admissions</h1><p>Review applications and enroll admitted students into their assigned classes.</p></div>
-        <button className="primary-button" onClick={onNewApplication}><Plus size={17} />New application</button>
+        <button className="primary-button" disabled={courses.length === 0} title={courses.length === 0 ? "Add an active course before accepting applications." : undefined} onClick={onNewApplication}><Plus size={17} />New application</button>
       </div>
       <section className="panel full-students-panel">
         <div className="panel-heading"><div><h2>Applications</h2><p>{admissions.length} applications · {admittedCount} enrolled</p></div></div>
         {admissions.length ? (
           <div className="admission-list">
-            {admissions.map((admission) => (
+            {admissions.map((admission) => {
+              const courseAvailable = courses.some((course) => course.id === admission.courseId && course.status === "active");
+              const isAdmitted = admission.status === "Admitted";
+              const isCancelled = admission.status === "Cancelled";
+              return (
               <article className="admission-row" key={admission.id}>
                 <span className="admission-avatar"><GraduationCap size={17} /></span>
                 <div className="admission-copy">
                   <strong>{admission.name}</strong>
-                  <small>{admission.className} · Guardian: {admission.guardianName} · {admission.contact}</small>
+                  <small>{admission.className} · {courses.find((course) => course.id === admission.courseId)?.title || "Course unavailable"} · Guardian: {admission.guardianName} · {admission.contact}</small>
                 </div>
                 <span className={`admission-status${admission.status === "Admitted" ? " admission-status-done" : ""}`}>{admission.status}</span>
-                <button className={admission.status === "Admitted" ? "secondary-button" : "primary-button"} disabled={admission.status === "Admitted"} onClick={() => onCompleteAdmission(admission.id)}>
-                  {admission.status === "Admitted" ? <><Check size={14} />Added to Students</> : <><Check size={14} />Complete admission</>}
+                <button className={isAdmitted || isCancelled || !courseAvailable ? "secondary-button" : "primary-button"} disabled={isAdmitted || isCancelled || !courseAvailable} onClick={() => onCompleteAdmission(admission.id)}>
+                  {isAdmitted ? <><Check size={14} />Added to Students</> : isCancelled ? "Cancelled" : !courseAvailable ? "Course unavailable" : <><Check size={14} />Complete admission</>}
                 </button>
+                {!isCancelled && <button className="danger-button" onClick={() => onCancelAdmission(admission.id)}>{isAdmitted ? "Cancel admission" : "Cancel application"}</button>}
               </article>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="admissions-empty"><ClipboardList size={22} /><strong>No applications yet</strong><span>Add an application to start tracking admissions.</span></div>
@@ -496,6 +509,189 @@ function ClassAssignmentModal({ className, teachers, onClose, onSave }) {
           {teachers.length === 0 && <p className="teacher-empty-inline">Add teacher profiles before assigning this class.</p>}
         </div>
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="button" className="primary-button" onClick={() => { onSave(className, teacherIds); onClose(); }}><Check size={15} />Save assignments</button></div>
+      </section>
+    </div>
+  );
+}
+
+function CourseManagement({ courses, students, teachers, admissions, onAddCourse, onEditCourse, onArchiveCourse, onRestoreCourse, onDeleteCourse, onMoveStudent, onRemoveStudent }) {
+  const [selectedCourseId, setSelectedCourseId] = useState(null);
+  const selectedCourse = courses.find((course) => course.id === selectedCourseId);
+  const activeCourses = courses.filter((course) => course.status === "active");
+  const totalEnrollments = courses.reduce((total, course) => total + students.filter((student) => student.courseId === course.id).length, 0);
+
+  if (selectedCourse) {
+    const enrolledStudents = students.filter((student) => student.courseId === selectedCourse.id);
+    const courseAdmissions = admissions.filter((admission) => admission.courseId === selectedCourse.id);
+    return (
+      <div className="students-page">
+        <div className="page-heading">
+          <div><span className="eyebrow">COURSE MANAGEMENT</span><h1>{selectedCourse.title}</h1><p>{selectedCourse.description || "No course description added."}</p></div>
+          <button className="secondary-button" onClick={() => setSelectedCourseId(null)}><ChevronRight className="back-icon" size={16} />All courses</button>
+        </div>
+        <section className="course-detail-summary">
+          <div><span>Status</span><strong className={`course-status course-status-${selectedCourse.status}`}>{selectedCourse.status === "active" ? "Available for enrollment" : "Archived"}</strong></div>
+          <div><span>Enrolled students</span><strong>{enrolledStudents.length}</strong></div>
+          <button className="secondary-button" onClick={() => onEditCourse(selectedCourse)}>Edit course</button>
+        </section>
+        <section className="panel full-students-panel course-enrollment-panel">
+          <div className="panel-heading"><div><h2>Course enrollment records</h2><p>Move a student to another active course or remove their enrollment.</p></div></div>
+          <CourseEnrollmentTable students={enrolledStudents} courses={courses} teachers={teachers} onMoveStudent={onMoveStudent} onRemoveStudent={onRemoveStudent} />
+        </section>
+        <section className="panel full-students-panel course-enrollment-panel">
+          <div className="panel-heading"><div><h2>Admission records</h2><p>{courseAdmissions.length} applications linked to this course, including completed and cancelled admissions.</p></div></div>
+          <CourseAdmissionTable admissions={courseAdmissions} />
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="students-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">INSTITUTION · LEARNING</span><h1>Course Management</h1><p>Create courses, manage enrollment, and review course-wise student counts.</p></div>
+        <button className="primary-button" onClick={onAddCourse}><Plus size={17} />Add course</button>
+      </div>
+      <section className="course-overview-metrics">
+        <article className="panel"><span>Available courses</span><strong>{activeCourses.length}</strong></article>
+        <article className="panel"><span>Total course enrollments</span><strong>{totalEnrollments}</strong></article>
+      </section>
+      <section className="panel full-students-panel course-catalog-panel">
+        <div className="panel-heading"><div><h2>Course catalog</h2><p>Only active courses are available for student enrollment. Archived courses retain their records.</p></div></div>
+        <div className="course-card-grid">
+          {courses.map((course) => {
+            const count = students.filter((student) => student.courseId === course.id).length;
+            const admissionCount = admissions.filter((admission) => admission.courseId === course.id).length;
+            const hasRecords = count > 0 || admissionCount > 0;
+            return (
+              <article className="course-card" key={course.id}>
+                <div className="course-card-heading"><span className="course-icon"><BookOpen size={17} /></span><span className={`course-status course-status-${course.status}`}>{course.status === "active" ? "Available" : "Archived"}</span></div>
+                <h3>{course.title}</h3>
+                <p>{course.description || "No course description added."}</p>
+                <div className="course-card-count"><strong>{count}</strong><span>enrolled {count === 1 ? "student" : "students"}</span></div>
+                <button className="text-button course-view-button" onClick={() => setSelectedCourseId(course.id)}>View student list <ArrowRight size={14} /></button>
+                <div className="course-card-actions">
+                  <button className="secondary-button" onClick={() => onEditCourse(course)}>Edit</button>
+                  {course.status === "active"
+                    ? <button className="secondary-button" onClick={() => onArchiveCourse(course.id)}>Archive</button>
+                    : <button className="secondary-button" onClick={() => onRestoreCourse(course.id)}>Restore</button>}
+                  <button className="danger-button" disabled={hasRecords} title={hasRecords ? "Archive this course to preserve its admission records." : "Delete this empty course."} onClick={() => onDeleteCourse(course.id)}>Delete</button>
+                </div>
+                {hasRecords && <small className="course-retention-note">Delete is disabled while course records exist. Archive to preserve them.</small>}
+              </article>
+            );
+          })}
+          {courses.length === 0 && <div className="course-empty-state"><BookOpen size={22} /><strong>No courses yet</strong><span>Add a course to make it available for student enrollment.</span></div>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function CourseEnrollmentTable({ students, courses, teachers, onMoveStudent, onRemoveStudent }) {
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Assigned teachers</th><th>Course enrollment</th><th /></tr></thead>
+        <tbody>
+          {students.map((student) => (
+            <tr key={student.id}>
+              <td><div className="student-name"><Avatar initials={student.initials} color={student.color} small /><span><strong>{student.name}</strong>{(student.guardianName || student.contact) && <small>{[student.guardianName, student.contact].filter(Boolean).join(" · ")}</small>}</span></div></td>
+              <td className="muted-cell">{student.id}</td>
+              <td>{student.className}</td>
+              <td>{teachers.filter((teacher) => teacher.classNames.includes(student.className)).map((teacher) => teacher.name).join(", ") || "Unassigned"}</td>
+              <td><select className="course-enrollment-select" aria-label={`Change course for ${student.name}`} value={student.courseId || ""} onChange={(event) => onMoveStudent(student.id, event.target.value || null)}>
+                <option value="">Not enrolled</option>
+                {courses.filter((course) => course.status === "active" || course.id === student.courseId).map((course) => <option key={course.id} value={course.id}>{course.title}{course.status === "archived" ? " (archived)" : ""}</option>)}
+              </select></td>
+              <td><button className="danger-button" onClick={() => onRemoveStudent(student.id)}>Remove enrollment</button></td>
+            </tr>
+          ))}
+          {students.length === 0 && <tr><td className="empty-row" colSpan="6">No students are enrolled in this course.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CourseAdmissionTable({ admissions }) {
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead><tr><th>Applicant or student</th><th>Class</th><th>Guardian</th><th>Status</th><th>Student ID</th></tr></thead>
+        <tbody>
+          {admissions.map((admission) => <tr key={admission.id}>
+            <td>{admission.name}</td>
+            <td>{admission.className}</td>
+            <td>{admission.guardianName} · {admission.contact}</td>
+            <td>{admission.status}</td>
+            <td>{admission.studentId || "—"}</td>
+          </tr>)}
+          {admissions.length === 0 && <tr><td className="empty-row" colSpan="5">No admission records for this course.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function StudentCoursesPage({ student, courses, students, onEnroll }) {
+  const activeCourses = courses.filter((course) => course.status === "active");
+  const enrolledCourse = courses.find((course) => course.id === student?.courseId);
+  return (
+    <div className="students-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">RAKINI STUDENT APP · COURSE ENROLLMENT</span><h1>My Courses</h1><p>Choose an available course for your student account.</p></div>
+      </div>
+      {!student ? <section className="panel teacher-empty-panel">No student profile is linked to this account.</section> : <>
+        {enrolledCourse && <section className="student-current-course"><span className="course-icon"><BookOpen size={17} /></span><span><small>Your current course</small><strong>{enrolledCourse.title}</strong></span><span className={`course-status course-status-${enrolledCourse.status}`}>{enrolledCourse.status === "active" ? "Enrolled" : "Archived course"}</span></section>}
+        <section className="panel full-students-panel course-catalog-panel">
+          <div className="panel-heading"><div><h2>Available courses</h2><p>Only courses published by the school can be selected.</p></div></div>
+          <div className="course-card-grid">
+            {activeCourses.map((course) => {
+              const isEnrolled = student.courseId === course.id;
+              const count = students.filter((item) => item.courseId === course.id).length;
+              return (
+                <article className="course-card course-card-student" key={course.id}>
+                  <div className="course-card-heading"><span className="course-icon"><BookOpen size={17} /></span><span className="course-card-count"><strong>{count}</strong><small>enrolled</small></span></div>
+                  <h3>{course.title}</h3>
+                  <p>{course.description || "Course details will be shared by your school."}</p>
+                  <button className={isEnrolled ? "secondary-button" : "primary-button"} disabled={Boolean(student.courseId) && !isEnrolled} onClick={() => onEnroll(course.id)}>
+                    {isEnrolled ? "Enrolled" : student.courseId ? "One course per student" : "Enroll in course"}
+                  </button>
+                </article>
+              );
+            })}
+            {activeCourses.length === 0 && <div className="course-empty-state"><BookOpen size={22} /><strong>No courses are open</strong><span>Check back when the school publishes a course.</span></div>}
+          </div>
+          {student.courseId && <p className="course-enrollment-limit">Students can enroll in one course. Contact the administrator to change your course.</p>}
+        </section>
+      </>}
+    </div>
+  );
+}
+
+function CourseEditorModal({ course, onClose, onSave }) {
+  const [title, setTitle] = useState(course?.title || "");
+  const [description, setDescription] = useState(course?.description || "");
+  function submit(event) {
+    event.preventDefault();
+    if (onSave({ ...course, title: title.trim(), description: description.trim() })) onClose();
+  }
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="course-modal-title">
+        <button className="icon-button modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button>
+        <div className="modal-icon"><BookOpen size={20} /></div>
+        <span className="eyebrow">COURSE CATALOG</span>
+        <h2 id="course-modal-title">{course ? "Edit course" : "Add course"}</h2>
+        <p>Active courses are listed for student enrollment.</p>
+        <form onSubmit={submit}>
+          <label htmlFor="course-title">Course name</label>
+          <input id="course-title" autoFocus required maxLength={100} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Mathematics" />
+          <label htmlFor="course-description">Course details</label>
+          <textarea id="course-description" rows="4" maxLength="500" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Describe this course for students and administrators." />
+          <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button"><Check size={15} />Save course</button></div>
+        </form>
       </section>
     </div>
   );
@@ -690,7 +886,7 @@ function TeacherClassesPage({ teacher, students, teachers, onBack }) {
   );
 }
 
-function StudentDashboard({ date, onNavigate, meeting, sharedNotes, onJoinMeeting }) {
+function StudentDashboard({ date, student, onNavigate, meeting, sharedNotes, onJoinMeeting }) {
   return (
     <div className="portal-page">
       <div className="page-heading">
@@ -701,7 +897,7 @@ function StudentDashboard({ date, onNavigate, meeting, sharedNotes, onJoinMeetin
       {meeting?.status === "scheduled" && <button className="student-scheduled-banner" onClick={() => onNavigate("Smart Classroom")}><span className="upcoming-date"><CalendarDays size={15} /></span><span><strong>{meeting.subject} · {meeting.className}</strong><small>Online class scheduled for {new Date(meeting.scheduledAt).toLocaleString()}</small></span><span className="live-join-text">View details <ArrowRight size={14} /></span></button>}
       {sharedNotes && <button className="student-notes-banner" onClick={() => onNavigate("Smart Classroom")}><span className="published-note-icon"><ClipboardList size={16} /></span><span><strong>New lecture notes are ready</strong><small>{sharedNotes.title} · View or download your PDF notes</small></span><ArrowRight size={15} /></button>}
       <section className="portal-metrics student-metrics">
-        <PortalMetric icon={BookOpen} label="My courses" value="6" detail="2 lessons in progress" tone="stat-violet" />
+        <PortalMetric icon={BookOpen} label="My courses" value={student?.courseId ? "1" : "0"} detail={student?.courseId ? "Course enrollment active" : "Choose a course to get started"} tone="stat-violet" />
         <PortalMetric icon={ClipboardList} label="Assignments due" value="2" detail="Next one due tomorrow" tone="stat-orange" />
         <PortalMetric icon={CalendarCheck} label="Attendance" value="96%" detail="You're doing great" tone="stat-green" />
         <PortalMetric icon={FileCheck2} label="Next exam" value="24 Jun" detail="Mathematics · 09:00" tone="stat-blue" />
@@ -760,15 +956,16 @@ function RoleModulePage({ role, name, onBack, onNavigate }) {
   );
 }
 
-function AddStudentModal({ initialClass = classOptions[0], onClose, onAdd }) {
+function AddStudentModal({ initialClass = classOptions[0], courses, onClose, onAdd }) {
   const [name, setName] = useState("");
   const [className, setClassName] = useState(initialClass);
+  const [courseId, setCourseId] = useState(courses[0]?.id || "");
   const [guardianName, setGuardianName] = useState("");
   const [contact, setContact] = useState("");
   function submit(event) {
     event.preventDefault();
     const cleanName = name.trim();
-    if (cleanName) onAdd({ name: cleanName, className, guardianName: guardianName.trim(), contact: contact.trim() });
+    if (cleanName && courseId) onAdd({ name: cleanName, className, courseId, guardianName: guardianName.trim(), contact: contact.trim() });
   }
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -785,25 +982,32 @@ function AddStudentModal({ initialClass = classOptions[0], onClose, onAdd }) {
           <select id="student-class" value={className} onChange={(event) => setClassName(event.target.value)}>
             {classOptions.map((option) => <option key={option}>{option}</option>)}
           </select>
+          <label htmlFor="student-course">Course</label>
+          <select id="student-course" required value={courseId} disabled={courses.length === 0} onChange={(event) => setCourseId(event.target.value)}>
+            {courses.length
+              ? courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)
+              : <option value="">No active courses</option>}
+          </select>
           <label htmlFor="student-guardian">Parent or guardian</label>
           <input id="student-guardian" value={guardianName} onChange={(event) => setGuardianName(event.target.value)} placeholder="e.g. Neha Sharma" />
           <label htmlFor="student-contact">Contact number</label>
           <input id="student-contact" type="tel" value={contact} onChange={(event) => setContact(event.target.value)} placeholder="e.g. 98765 43210" />
-          <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button"><Plus size={16} />Add student</button></div>
+          <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={!courseId}><Plus size={16} />Add student</button></div>
         </form>
       </section>
     </div>
   );
 }
 
-function AddAdmissionModal({ onClose, onAdd }) {
+function AddAdmissionModal({ courses, onClose, onAdd }) {
   const [name, setName] = useState("");
   const [className, setClassName] = useState(classOptions[0]);
+  const [courseId, setCourseId] = useState(courses[0]?.id || "");
   const [guardianName, setGuardianName] = useState("");
   const [contact, setContact] = useState("");
   function submit(event) {
     event.preventDefault();
-    onAdd({ name: name.trim(), className, guardianName: guardianName.trim(), contact: contact.trim() });
+    onAdd({ name: name.trim(), className, courseId, guardianName: guardianName.trim(), contact: contact.trim() });
   }
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -820,11 +1024,17 @@ function AddAdmissionModal({ onClose, onAdd }) {
           <select id="applicant-class" value={className} onChange={(event) => setClassName(event.target.value)}>
             {classOptions.map((option) => <option key={option}>{option}</option>)}
           </select>
+          <label htmlFor="applicant-course">Course</label>
+          <select id="applicant-course" required value={courseId} disabled={courses.length === 0} onChange={(event) => setCourseId(event.target.value)}>
+            {courses.length
+              ? courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)
+              : <option value="">No active courses</option>}
+          </select>
           <label htmlFor="applicant-guardian">Parent or guardian</label>
           <input id="applicant-guardian" required value={guardianName} onChange={(event) => setGuardianName(event.target.value)} placeholder="e.g. Neha Sharma" />
           <label htmlFor="applicant-contact">Contact number</label>
           <input id="applicant-contact" type="tel" required value={contact} onChange={(event) => setContact(event.target.value)} placeholder="e.g. 98765 43210" />
-          <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button"><Plus size={16} />Save application</button></div>
+          <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={!courseId}><Plus size={16} />Save application</button></div>
         </form>
       </section>
     </div>
@@ -846,6 +1056,7 @@ export default function App() {
     return role === "Teacher" ? "Dashboard" : role === "Student" ? "Home" : "Overview";
   });
   const [students, setStudents] = useState(initialStudents);
+  const [courses, setCourses] = useState(initialCourses);
   const [teachers, setTeachers] = useState(initialTeachers);
   const [admissions, setAdmissions] = useState([]);
   const [search, setSearch] = useState("");
@@ -853,7 +1064,9 @@ export default function App() {
   const [showStudentModal, setShowStudentModal] = useState(false);
   const [showAdmissionModal, setShowAdmissionModal] = useState(false);
   const [showTeacherModal, setShowTeacherModal] = useState(false);
+  const [showCourseModal, setShowCourseModal] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState(null);
+  const [editingCourse, setEditingCourse] = useState(null);
   const [managingClass, setManagingClass] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -1003,6 +1216,15 @@ export default function App() {
     }
     return teachers.find((teacher) => teacher.id === "teacher-meera") || teachers[0] || null;
   }, [auth.configured, auth.role, auth.user?.email, teachers]);
+  const currentStudent = useMemo(() => {
+    if (auth.configured) {
+      if (auth.role !== "student") return null;
+      const studentId = auth.user?.app_metadata?.student_id;
+      return students.find((student) => student.id === studentId) || null;
+    }
+    return students.find((student) => student.id === "RK20240081") || null;
+  }, [auth.configured, auth.role, auth.user?.app_metadata?.student_id, students]);
+  const activeCourses = useMemo(() => courses.filter((course) => course.status === "active"), [courses]);
   const currentRole = activeRole === "Teacher" && currentTeacher
     ? { ...roleMeta.Teacher, name: currentTeacher.name, shortName: `${currentTeacher.name.split(/\s+/)[0]} ${currentTeacher.name.split(/\s+/).slice(-1)[0][0]}.`, initials: currentTeacher.initials }
     : roleMeta[activeRole];
@@ -1200,16 +1422,20 @@ export default function App() {
     navigate("My Digital Notebooks");
   }
 
-  function addStudent({ name, className, guardianName = "", contact = "" }) {
+  function addStudent({ name, className, courseId, guardianName = "", contact = "" }) {
     const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
     const id = `RK${Date.now().toString().slice(-8)}`;
-    setStudents((current) => [{ name, initials, color: "blue", id, className, guardianName, contact, attendance: "—", status: "Active" }, ...current]);
+    setStudents((current) => [{ name, initials, color: "blue", id, className, courseId, guardianName, contact, attendance: "—", status: "Active" }, ...current]);
     setShowStudentModal(false);
     setActivePage("Students");
-    setToast(`${name} was added to ${className}.`);
+    setToast(`${name} was added to ${className} and enrolled in ${courses.find((course) => course.id === courseId)?.title || "the selected course"}.`);
   }
 
   function addAdmission(application) {
+    if (!courses.some((course) => course.id === application.courseId && course.status === "active")) {
+      setToast("Choose a course that is currently available for enrollment.");
+      return;
+    }
     setAdmissions((current) => [{
       ...application,
       id: `ADM${Date.now().toString().slice(-8)}`,
@@ -1223,6 +1449,11 @@ export default function App() {
   function completeAdmission(admissionId) {
     const admission = admissions.find((item) => item.id === admissionId);
     if (!admission || admission.status === "Admitted") return;
+    const course = courses.find((item) => item.id === admission.courseId && item.status === "active");
+    if (!course) {
+      setToast("This course is no longer available. Update the application before completing admission.");
+      return;
+    }
     const initials = admission.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
     const studentId = `RK${Date.now().toString().slice(-8)}`;
     setStudents((current) => [{
@@ -1231,13 +1462,106 @@ export default function App() {
       color: "blue",
       id: studentId,
       className: admission.className,
+      courseId: admission.courseId,
       guardianName: admission.guardianName,
       contact: admission.contact,
       attendance: "—",
       status: "Active",
     }, ...current]);
     setAdmissions((current) => current.map((item) => item.id === admissionId ? { ...item, status: "Admitted", studentId } : item));
-    setToast(`${admission.name} was enrolled in ${admission.className} and added to Students.`);
+    setToast(`${admission.name} was enrolled in ${course.title} and added to ${admission.className}.`);
+  }
+
+  function cancelAdmission(admissionId) {
+    const admission = admissions.find((item) => item.id === admissionId);
+    if (!admission || admission.status === "Cancelled") return;
+    if (admission.studentId) {
+      setStudents((current) => current.map((student) => student.id === admission.studentId ? { ...student, courseId: null } : student));
+    }
+    setAdmissions((current) => current.map((item) => item.id === admissionId ? { ...item, status: "Cancelled" } : item));
+    setToast(admission.studentId
+      ? `${admission.name}'s admission was cancelled and their course enrollment was removed.`
+      : `${admission.name}'s application was cancelled.`);
+  }
+
+  function saveCourse(profile) {
+    const existing = profile.id ? courses.find((course) => course.id === profile.id) : null;
+    const duplicateTitle = courses.some((course) => course.id !== existing?.id && course.title.toLowerCase() === profile.title.toLowerCase());
+    if (duplicateTitle) {
+      setToast("A course with this name already exists.");
+      return false;
+    }
+    const course = {
+      ...profile,
+      id: existing?.id || `course-${Date.now()}`,
+      status: existing?.status || "active",
+    };
+    setCourses((current) => existing
+      ? current.map((item) => item.id === existing.id ? course : item)
+      : [...current, course]);
+    setShowCourseModal(false);
+    setEditingCourse(null);
+    setToast(`${course.title} was ${existing ? "updated" : "added"}.`);
+    return true;
+  }
+
+  function archiveCourse(courseId) {
+    const course = courses.find((item) => item.id === courseId);
+    if (!course || course.status === "archived") return;
+    const enrollmentCount = students.filter((student) => student.courseId === courseId).length;
+    const admissionCount = admissions.filter((admission) => admission.courseId === courseId).length;
+    setCourses((current) => current.map((item) => item.id === courseId ? { ...item, status: "archived" } : item));
+    setToast(enrollmentCount || admissionCount
+      ? `${course.title} was archived; student enrollments and admission records were preserved.`
+      : `${course.title} was archived and is no longer open for enrollment.`);
+  }
+
+  function restoreCourse(courseId) {
+    const course = courses.find((item) => item.id === courseId);
+    if (!course || course.status === "active") return;
+    setCourses((current) => current.map((item) => item.id === courseId ? { ...item, status: "active" } : item));
+    setToast(`${course.title} is available for enrollment again.`);
+  }
+
+  function deleteCourse(courseId) {
+    const course = courses.find((item) => item.id === courseId);
+    if (!course) return;
+    if (students.some((student) => student.courseId === courseId) || admissions.some((admission) => admission.courseId === courseId)) {
+      archiveCourse(courseId);
+      return;
+    }
+    setCourses((current) => current.filter((item) => item.id !== courseId));
+    setToast(`${course.title} was deleted.`);
+  }
+
+  function moveStudentToCourse(studentId, courseId) {
+    const student = students.find((item) => item.id === studentId);
+    if (!student) return;
+    const course = courseId ? courses.find((item) => item.id === courseId) : null;
+    if (courseId && (!course || (course.status !== "active" && courseId !== student.courseId))) {
+      setToast("Students can only be moved to an active course.");
+      return;
+    }
+    setStudents((current) => current.map((item) => item.id === studentId ? { ...item, courseId } : item));
+    setToast(course ? `${student.name} was moved to ${course.title}.` : `${student.name} was removed from the course.`);
+  }
+
+  function enrollCurrentStudent(courseId) {
+    if (!currentStudent) {
+      setToast("No student profile is linked to this account.");
+      return;
+    }
+    if (currentStudent.courseId) {
+      setToast("Students can enroll in one course. Contact the administrator to change your course.");
+      return;
+    }
+    const course = courses.find((item) => item.id === courseId && item.status === "active");
+    if (!course) {
+      setToast("This course is not available for enrollment.");
+      return;
+    }
+    setStudents((current) => current.map((student) => student.id === currentStudent.id ? { ...student, courseId } : student));
+    setToast(`You are enrolled in ${course.title}.`);
   }
 
   function saveTeacher(profile) {
@@ -1340,6 +1664,8 @@ export default function App() {
         <div className="content-area">
           {activeRole !== "Admin" && activePage === "Assignments" ? (
             <Assignments key={activeRole} role={activeRole} auth={auth} />
+          ) : activeRole === "Student" && activePage === "My Courses" ? (
+            <StudentCoursesPage student={currentStudent} courses={courses} students={students} onEnroll={enrollCurrentStudent} />
           ) : activeRole === "Teacher" && activePage === "My Classes" ? (
             <TeacherClassesPage teacher={currentTeacher} students={students} teachers={teachers} onBack={() => navigate("Dashboard")} />
           ) : activeRole === "Teacher" && activePage === "Smart Classroom" ? (
@@ -1366,7 +1692,7 @@ export default function App() {
             activePage === homePage
               ? activeRole === "Teacher"
               ? <TeacherDashboard date={today} teacher={currentTeacher} students={students} onNavigate={navigate} />
-                : <StudentDashboard date={today} meeting={meetingSession} sharedNotes={sharedNotes} onNavigate={navigate} onJoinMeeting={() => joinMeeting()} />
+              : <StudentDashboard date={today} student={currentStudent} meeting={meetingSession} sharedNotes={sharedNotes} onNavigate={navigate} onJoinMeeting={() => joinMeeting()} />
               : activeRole === "Student" && activePage === "My Digital Notebooks"
                 ? <StudentNotebooks sharedNotes={sharedNotes} initialSubject={notebookTarget} onOpenSharedNotes={() => navigate("Smart Classroom")} />
                 : <RoleModulePage role={activeRole} name={activePage} onBack={() => navigate(homePage)} onNavigate={navigate} />
@@ -1395,9 +1721,25 @@ export default function App() {
                   <p className="ai-disclaimer">Illustrative insights based on sample data.</p>
                 </section>
               </div>
-              <StudentTable students={filteredStudents} teachers={teachers} onViewAll={() => navigate("Students")} />
+              <StudentTable students={filteredStudents} teachers={teachers} courses={courses} onViewAll={() => navigate("Students")} />
               <footer className="page-footer"><span>© 2025 Rakini Smart Education</span><span><span className="online-dot" /> All systems operational <span className="footer-separator">·</span> Demo workspace</span></footer>
             </>
+          ) : activePage === "Courses" ? (
+            auth.configured && auth.role !== "admin"
+              ? <section className="panel teacher-empty-panel">Administrator access is required to manage courses and enrollments.</section>
+              : <CourseManagement
+              courses={courses}
+              students={students}
+              teachers={teachers}
+              admissions={admissions}
+              onAddCourse={() => { setEditingCourse(null); setShowCourseModal(true); }}
+              onEditCourse={(course) => { setEditingCourse(course); setShowCourseModal(true); }}
+              onArchiveCourse={archiveCourse}
+              onRestoreCourse={restoreCourse}
+              onDeleteCourse={deleteCourse}
+              onMoveStudent={moveStudentToCourse}
+              onRemoveStudent={(studentId) => moveStudentToCourse(studentId, null)}
+              />
           ) : activePage === "Staff" ? (
             auth.configured && auth.role !== "admin"
               ? <section className="panel teacher-empty-panel">Administrator access is required to manage teacher assignments.</section>
@@ -1409,18 +1751,19 @@ export default function App() {
                 onManageClass={setManagingClass}
               />
           ) : activePage === "Admissions" ? (
-            <AdmissionsPage admissions={admissions} onNewApplication={() => setShowAdmissionModal(true)} onCompleteAdmission={completeAdmission} />
+            <AdmissionsPage admissions={admissions} courses={courses} onNewApplication={() => setShowAdmissionModal(true)} onCompleteAdmission={completeAdmission} onCancelAdmission={cancelAdmission} />
           ) : activePage === "Students" ? (
-            <StudentDirectory students={students} teachers={teachers} search={search} onAddStudent={(className) => { setShowStudentModal(true); setStudentModalClass(className); }} />
+            <StudentDirectory students={students} teachers={teachers} courses={courses} search={search} onAddStudent={(className) => { setShowStudentModal(true); setStudentModalClass(className); }} />
           ) : (
             <ModulePage name={activePage} onBack={() => navigate("Overview")} />
           )}
         </div>
       </main>
-      {showStudentModal && <AddStudentModal initialClass={studentModalClass} onClose={() => setShowStudentModal(false)} onAdd={addStudent} />}
-      {showAdmissionModal && <AddAdmissionModal onClose={() => setShowAdmissionModal(false)} onAdd={addAdmission} />}
+      {showStudentModal && <AddStudentModal initialClass={studentModalClass} courses={activeCourses} onClose={() => setShowStudentModal(false)} onAdd={addStudent} />}
+      {showAdmissionModal && <AddAdmissionModal courses={activeCourses} onClose={() => setShowAdmissionModal(false)} onAdd={addAdmission} />}
       {showTeacherModal && <TeacherEditorModal teacher={editingTeacher} onClose={() => { setShowTeacherModal(false); setEditingTeacher(null); }} onSave={saveTeacher} />}
       {managingClass && <ClassAssignmentModal className={managingClass} teachers={teachers} onClose={() => setManagingClass("")} onSave={saveClassAssignments} />}
+      {showCourseModal && <CourseEditorModal course={editingCourse} onClose={() => { setShowCourseModal(false); setEditingCourse(null); }} onSave={saveCourse} />}
       {toast && <div className="toast" role="status"><span><Check size={15} /></span>{toast}<button aria-label="Dismiss notification" onClick={() => setToast("")}><X size={15} /></button></div>}
     </div>
   );
