@@ -43,9 +43,9 @@ const navigation = [
   {
     label: "Institution",
     items: [
+      { name: "Admissions", icon: ClipboardList },
       { name: "Students", icon: GraduationCap },
       { name: "Staff", icon: UsersRound },
-      { name: "Admissions", icon: ClipboardList },
       { name: "Attendance", icon: CalendarCheck },
       { name: "Timetable", icon: CalendarDays },
     ],
@@ -149,6 +149,16 @@ const initialStudents = [
   { name: "Ishaan Rao", initials: "IR", color: "rose", id: "RK20240041", className: "Grade 9 · A", attendance: "85%", status: "Review" },
 ];
 
+const classOptions = [
+  "Grade 8 · A",
+  "Grade 8 · B",
+  "Grade 8 · C",
+  "Grade 9 · A",
+  "Grade 9 · B",
+  "Grade 10 · A",
+  "Grade 10 · B",
+];
+
 const moduleInfo = {
   Staff: {
     title: "Staff directory",
@@ -249,20 +259,20 @@ function StatCard({ icon: Icon, label, value, change, tone, trend = "up" }) {
   );
 }
 
-function StudentTable({ students, onViewAll }) {
+function StudentTable({ students, onViewAll, limit = 5, showHeading = true }) {
   return (
     <section className="panel students-panel">
-      <div className="panel-heading">
+      {showHeading && <div className="panel-heading">
         <div><h2>Recently added students</h2><p>Your latest student records</p></div>
         {onViewAll && <button className="text-button" onClick={onViewAll}>View all <ArrowRight size={15} /></button>}
-      </div>
+      </div>}
       <div className="table-scroll">
         <table>
           <thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Attendance</th><th>Status</th><th /></tr></thead>
           <tbody>
-            {students.slice(0, 5).map((student) => (
+            {students.slice(0, limit ?? students.length).map((student) => (
               <tr key={student.id}>
-                <td><div className="student-name"><Avatar initials={student.initials} color={student.color} small /><span>{student.name}</span></div></td>
+                <td><div className="student-name"><Avatar initials={student.initials} color={student.color} small /><span><strong>{student.name}</strong>{(student.guardianName || student.contact) && <small>{[student.guardianName, student.contact].filter(Boolean).join(" · ")}</small>}</span></div></td>
                 <td className="muted-cell">{student.id}</td>
                 <td>{student.className}</td>
                 <td><span className="attendance-value">{student.attendance}</span></td>
@@ -275,6 +285,75 @@ function StudentTable({ students, onViewAll }) {
         </table>
       </div>
     </section>
+  );
+}
+
+function StudentDirectory({ students, search, onAddStudent }) {
+  const [selectedClass, setSelectedClass] = useState("All classes");
+  const classes = ["All classes", ...new Set([...classOptions, ...students.map((student) => student.className)])];
+  const classStudents = selectedClass === "All classes"
+    ? students
+    : students.filter((student) => student.className === selectedClass);
+  const term = search.trim().toLowerCase();
+  const visibleStudents = term
+    ? classStudents.filter((student) => `${student.name} ${student.id} ${student.className} ${student.guardianName || ""} ${student.contact || ""}`.toLowerCase().includes(term))
+    : classStudents;
+  const countForClass = (className) => className === "All classes"
+    ? students.length
+    : students.filter((student) => student.className === className).length;
+
+  return (
+    <div className="students-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">INSTITUTION</span><h1>Students</h1><p>Browse student records by class and add students to the right class.</p></div>
+        <button className="primary-button" onClick={() => onAddStudent(selectedClass === "All classes" ? classOptions[0] : selectedClass)}><Plus size={17} />Add student</button>
+      </div>
+      <section className="panel full-students-panel">
+        <div className="panel-heading"><div><h2>Student directory</h2><p>{students.length} student records · {selectedClass}</p></div></div>
+        <div className="class-filter-list" aria-label="Filter students by class">
+          {classes.map((className) => (
+            <button key={className} className={`class-filter${selectedClass === className ? " class-filter-active" : ""}`} aria-pressed={selectedClass === className} onClick={() => setSelectedClass(className)}>
+              <span>{className}</span><small>{countForClass(className)}</small>
+            </button>
+          ))}
+        </div>
+        <StudentTable students={visibleStudents} limit={null} showHeading={false} />
+      </section>
+    </div>
+  );
+}
+
+function AdmissionsPage({ admissions, onNewApplication, onCompleteAdmission }) {
+  const admittedCount = admissions.filter((admission) => admission.status === "Admitted").length;
+  return (
+    <div className="students-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">INSTITUTION</span><h1>Admissions</h1><p>Review applications and enroll admitted students into their assigned classes.</p></div>
+        <button className="primary-button" onClick={onNewApplication}><Plus size={17} />New application</button>
+      </div>
+      <section className="panel full-students-panel">
+        <div className="panel-heading"><div><h2>Applications</h2><p>{admissions.length} applications · {admittedCount} enrolled</p></div></div>
+        {admissions.length ? (
+          <div className="admission-list">
+            {admissions.map((admission) => (
+              <article className="admission-row" key={admission.id}>
+                <span className="admission-avatar"><GraduationCap size={17} /></span>
+                <div className="admission-copy">
+                  <strong>{admission.name}</strong>
+                  <small>{admission.className} · Guardian: {admission.guardianName} · {admission.contact}</small>
+                </div>
+                <span className={`admission-status${admission.status === "Admitted" ? " admission-status-done" : ""}`}>{admission.status}</span>
+                <button className={admission.status === "Admitted" ? "secondary-button" : "primary-button"} disabled={admission.status === "Admitted"} onClick={() => onCompleteAdmission(admission.id)}>
+                  {admission.status === "Admitted" ? <><Check size={14} />Added to Students</> : <><Check size={14} />Complete admission</>}
+                </button>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="admissions-empty"><ClipboardList size={22} /><strong>No applications yet</strong><span>Add an application to start tracking admissions.</span></div>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -501,13 +580,15 @@ function RoleModulePage({ role, name, onBack, onNavigate }) {
   );
 }
 
-function AddStudentModal({ onClose, onAdd }) {
+function AddStudentModal({ initialClass = classOptions[0], onClose, onAdd }) {
   const [name, setName] = useState("");
-  const [className, setClassName] = useState("Grade 8 · A");
+  const [className, setClassName] = useState(initialClass);
+  const [guardianName, setGuardianName] = useState("");
+  const [contact, setContact] = useState("");
   function submit(event) {
     event.preventDefault();
     const cleanName = name.trim();
-    if (cleanName) onAdd(cleanName, className);
+    if (cleanName) onAdd({ name: cleanName, className, guardianName: guardianName.trim(), contact: contact.trim() });
   }
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -522,9 +603,48 @@ function AddStudentModal({ onClose, onAdd }) {
           <input id="student-name" autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Riya Sharma" />
           <label htmlFor="student-class">Class</label>
           <select id="student-class" value={className} onChange={(event) => setClassName(event.target.value)}>
-            <option>Grade 8 · A</option><option>Grade 8 · B</option><option>Grade 9 · A</option><option>Grade 9 · B</option><option>Grade 10 · A</option><option>Grade 10 · B</option>
+            {classOptions.map((option) => <option key={option}>{option}</option>)}
           </select>
+          <label htmlFor="student-guardian">Parent or guardian</label>
+          <input id="student-guardian" value={guardianName} onChange={(event) => setGuardianName(event.target.value)} placeholder="e.g. Neha Sharma" />
+          <label htmlFor="student-contact">Contact number</label>
+          <input id="student-contact" type="tel" value={contact} onChange={(event) => setContact(event.target.value)} placeholder="e.g. 98765 43210" />
           <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button"><Plus size={16} />Add student</button></div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function AddAdmissionModal({ onClose, onAdd }) {
+  const [name, setName] = useState("");
+  const [className, setClassName] = useState(classOptions[0]);
+  const [guardianName, setGuardianName] = useState("");
+  const [contact, setContact] = useState("");
+  function submit(event) {
+    event.preventDefault();
+    onAdd({ name: name.trim(), className, guardianName: guardianName.trim(), contact: contact.trim() });
+  }
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="admission-modal-title">
+        <button className="icon-button modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button>
+        <div className="modal-icon"><ClipboardList size={20} /></div>
+        <span className="eyebrow">ADMISSIONS</span>
+        <h2 id="admission-modal-title">New application</h2>
+        <p>Enter the applicant and guardian details for the class requested.</p>
+        <form onSubmit={submit}>
+          <label htmlFor="applicant-name">Student full name</label>
+          <input id="applicant-name" autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Riya Sharma" />
+          <label htmlFor="applicant-class">Requested class</label>
+          <select id="applicant-class" value={className} onChange={(event) => setClassName(event.target.value)}>
+            {classOptions.map((option) => <option key={option}>{option}</option>)}
+          </select>
+          <label htmlFor="applicant-guardian">Parent or guardian</label>
+          <input id="applicant-guardian" required value={guardianName} onChange={(event) => setGuardianName(event.target.value)} placeholder="e.g. Neha Sharma" />
+          <label htmlFor="applicant-contact">Contact number</label>
+          <input id="applicant-contact" type="tel" required value={contact} onChange={(event) => setContact(event.target.value)} placeholder="e.g. 98765 43210" />
+          <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button"><Plus size={16} />Save application</button></div>
         </form>
       </section>
     </div>
@@ -546,8 +666,11 @@ export default function App() {
     return role === "Teacher" ? "Dashboard" : role === "Student" ? "Home" : "Overview";
   });
   const [students, setStudents] = useState(initialStudents);
+  const [admissions, setAdmissions] = useState([]);
   const [search, setSearch] = useState("");
+  const [studentModalClass, setStudentModalClass] = useState(classOptions[0]);
   const [showStudentModal, setShowStudentModal] = useState(false);
+  const [showAdmissionModal, setShowAdmissionModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showAppSwitcher, setShowAppSwitcher] = useState(false);
@@ -880,13 +1003,44 @@ export default function App() {
     navigate("My Digital Notebooks");
   }
 
-  function addStudent(name, className) {
+  function addStudent({ name, className, guardianName = "", contact = "" }) {
     const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
     const id = `RK${Date.now().toString().slice(-8)}`;
-    setStudents((current) => [{ name, initials, color: "blue", id, className, attendance: "—", status: "Active" }, ...current]);
+    setStudents((current) => [{ name, initials, color: "blue", id, className, guardianName, contact, attendance: "—", status: "Active" }, ...current]);
     setShowStudentModal(false);
     setActivePage("Students");
-    setToast(`${name} was added to the sample student list.`);
+    setToast(`${name} was added to ${className}.`);
+  }
+
+  function addAdmission(application) {
+    setAdmissions((current) => [{
+      ...application,
+      id: `ADM${Date.now().toString().slice(-8)}`,
+      status: "Under review",
+      studentId: null,
+    }, ...current]);
+    setShowAdmissionModal(false);
+    setToast(`${application.name}’s application was added.`);
+  }
+
+  function completeAdmission(admissionId) {
+    const admission = admissions.find((item) => item.id === admissionId);
+    if (!admission || admission.status === "Admitted") return;
+    const initials = admission.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+    const studentId = `RK${Date.now().toString().slice(-8)}`;
+    setStudents((current) => [{
+      name: admission.name,
+      initials,
+      color: "blue",
+      id: studentId,
+      className: admission.className,
+      guardianName: admission.guardianName,
+      contact: admission.contact,
+      attendance: "—",
+      status: "Active",
+    }, ...current]);
+    setAdmissions((current) => current.map((item) => item.id === admissionId ? { ...item, status: "Admitted", studentId } : item));
+    setToast(`${admission.name} was enrolled in ${admission.className} and added to Students.`);
   }
 
   return (
@@ -1009,23 +1163,17 @@ export default function App() {
               <StudentTable students={filteredStudents} onViewAll={() => navigate("Students")} />
               <footer className="page-footer"><span>© 2025 Rakini Smart Education</span><span><span className="online-dot" /> All systems operational <span className="footer-separator">·</span> Demo workspace</span></footer>
             </>
+          ) : activePage === "Admissions" ? (
+            <AdmissionsPage admissions={admissions} onNewApplication={() => setShowAdmissionModal(true)} onCompleteAdmission={completeAdmission} />
           ) : activePage === "Students" ? (
-            <div className="students-page">
-              <div className="page-heading">
-                <div><span className="eyebrow">INSTITUTION</span><h1>Students</h1><p>Manage student profiles and academic records.</p></div>
-                <button className="primary-button" onClick={() => setShowStudentModal(true)}><Plus size={17} />Add student</button>
-              </div>
-              <section className="panel full-students-panel">
-                <div className="panel-heading"><div><h2>Student directory</h2><p>{students.length} student records in this demo</p></div><label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a student..." /></label></div>
-                <StudentTable students={filteredStudents} />
-              </section>
-            </div>
+            <StudentDirectory students={students} search={search} onAddStudent={(className) => { setShowStudentModal(true); setStudentModalClass(className); }} />
           ) : (
             <ModulePage name={activePage} onBack={() => navigate("Overview")} />
           )}
         </div>
       </main>
-      {showStudentModal && <AddStudentModal onClose={() => setShowStudentModal(false)} onAdd={addStudent} />}
+      {showStudentModal && <AddStudentModal initialClass={studentModalClass} onClose={() => setShowStudentModal(false)} onAdd={addStudent} />}
+      {showAdmissionModal && <AddAdmissionModal onClose={() => setShowAdmissionModal(false)} onAdd={addAdmission} />}
       {toast && <div className="toast" role="status"><span><Check size={15} /></span>{toast}<button aria-label="Dismiss notification" onClick={() => setToast("")}><X size={15} /></button></div>}
     </div>
   );

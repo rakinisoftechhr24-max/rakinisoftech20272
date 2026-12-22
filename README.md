@@ -5,6 +5,9 @@ ecosystem. The workspace switcher includes an Admin Web dashboard, a Teacher
 App with teaching workflows, and a Student App with learning workflows. It also
 includes student records, attendance, timetable, admissions, courses,
 examinations, fees, analytics, and AI feature previews.
+The Admin Panel lists Admissions before Students and Staff. Student records can
+be filtered by class, and completing an admission adds the applicant and their
+guardian contact details to the corresponding class in the student directory.
 The Teacher App also includes a virtual-classroom flow with scheduled or
 instant demo meetings, an automatically opened interactive whiteboard,
 autosaved multi-page notes, and student note sharing with PDF export.
@@ -95,11 +98,11 @@ Create a production build with `npm run build`.
 ## Prototype scope
 
 This is a frontend MVP using sample institution, teacher, and student data.
-Adding a student updates the in-memory demo list; it is not persisted after a
-reload. The AI insights are illustrative, and payment processing and the
-Java/MySQL backend are not connected in this prototype. Supabase authentication
-and class-session APIs are used only when their environment settings are
-provided.
+Admission applications and student records update the in-memory demo workspace;
+they are not persisted after a reload. The AI insights are illustrative, and
+payment processing and the Java/MySQL backend are not connected in this
+prototype. Supabase authentication and class-session APIs are used only when
+their environment settings are provided.
 Student notebooks are initialized from the sample subject list and save locally
 in the browser, so they remain usable offline on that device. Cross-device
 notebook synchronization, server-side student/course assignments, OCR search,

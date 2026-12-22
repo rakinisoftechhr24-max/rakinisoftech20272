@@ -471,6 +471,28 @@ td { height: 45px; padding: 7px 13px; border-top: 1px solid #f1f1f5; color: #646
 .full-students-panel .students-panel td { height: 53px; }
 .table-search { display: flex; align-items: center; width: 190px; height: 32px; gap: 7px; padding: 0 9px; border: 1px solid #ececf2; border-radius: 6px; color: #a1a2b1; }
 .table-search input { font-size: 9px; }
+.class-filter-list { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 0 14px; }
+.class-filter { display: inline-flex; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid #ececf2; border-radius: 6px; color: #6d6f82; background: #fff; font-size: 9px; }
+.class-filter small { display: grid; min-width: 17px; height: 17px; place-items: center; padding: 0 4px; border-radius: 9px; color: #9294a6; background: #f3f3f8; font-size: 8px; }
+.class-filter:hover, .class-filter-active { border-color: #d7d5f3; color: #625ec1; background: #f8f7ff; }
+.class-filter-active small { color: #625ec1; background: #eeedff; }
+.student-name > span { display: flex; flex-direction: column; gap: 3px; }
+.student-name > span strong { color: #45475b; font-size: 9px; font-weight: 600; }
+.student-name > span small { color: #999bad; font-size: 8px; font-weight: 400; }
+.admission-list { display: grid; }
+.admission-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #f0f0f4; }
+.admission-avatar { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 9px; color: #6965ca; background: #f0efff; }
+.admission-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
+.admission-copy strong { color: #45475b; font-size: 10px; font-weight: 600; }
+.admission-copy small { overflow: hidden; color: #999bad; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.admission-status { padding: 5px 8px; border-radius: 20px; color: #aa7b42; background: #fff5e8; font-size: 8px; white-space: nowrap; }
+.admission-status-done { color: #4b9b76; background: #edf8f2; }
+.admission-row .primary-button, .admission-row .secondary-button { height: 31px; font-size: 8px; }
+.admission-row .secondary-button:disabled { cursor: default; opacity: .8; }
+.admissions-empty { display: flex; min-height: 170px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-top: 1px solid #f0f0f4; color: #999bad; }
+.admissions-empty svg { color: #7772d4; }
+.admissions-empty strong { color: #55576b; font-size: 10px; }
+.admissions-empty span { font-size: 9px; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: #1d203b66; backdrop-filter: blur(3px); }
 .modal { position: relative; width: min(100%, 400px); padding: 25px; border: 1px solid #eeeff4; border-radius: 13px; background: #fff; box-shadow: 0 24px 70px #17192d40; animation: rise-in .16s ease-out; }
 .modal-close { position: absolute; top: 14px; right: 14px; }
@@ -588,6 +610,9 @@ td { height: 45px; padding: 7px 13px; border-top: 1px solid #f1f1f5; color: #646
   .classroom-layout, .live-classroom-layout { grid-template-columns: 1fr; }
   .live-classroom-layout .meeting-roster { order: 2; }
   .portal-content-grid, .student-content-grid { grid-template-columns: 1fr; }
+  .admission-row { flex-wrap: wrap; }
+  .admission-copy { min-width: calc(100% - 50px); }
+  .admission-status { margin-left: 46px; }
   .portal-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chart-panel { min-height: 235px; }
   .chart-area { height: 150px; }
