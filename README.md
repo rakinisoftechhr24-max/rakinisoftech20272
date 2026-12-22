@@ -8,6 +8,9 @@ examinations, fees, analytics, and AI feature previews.
 The Admin Panel lists Admissions before Students and Staff. Student records can
 be filtered by class, and completing an admission adds the applicant and their
 guardian contact details to the corresponding class in the student directory.
+The Staff section provides a teacher directory, editable multi-class
+assignments, class-wise rosters, and teacher views limited to their assigned
+classes. Student-to-teacher mapping is derived from each student's class.
 The Teacher App also includes a virtual-classroom flow with scheduled or
 instant demo meetings, an automatically opened interactive whiteboard,
 autosaved multi-page notes, and student note sharing with PDF export.
@@ -99,10 +102,12 @@ Create a production build with `npm run build`.
 
 This is a frontend MVP using sample institution, teacher, and student data.
 Admission applications and student records update the in-memory demo workspace;
-they are not persisted after a reload. The AI insights are illustrative, and
-payment processing and the Java/MySQL backend are not connected in this
-prototype. Supabase authentication and class-session APIs are used only when
-their environment settings are provided.
+they are not persisted after a reload. Teacher profiles and class assignments
+are also held in memory and are not server-synced; a production deployment
+needs a backend with role-based authorization for these records. The AI insights
+are illustrative, and payment processing and the Java/MySQL backend are not
+connected in this prototype. Supabase authentication and class-session APIs are
+used only when their environment settings are provided.
 Student notebooks are initialized from the sample subject list and save locally
 in the browser, so they remain usable offline on that device. Cross-device
 notebook synchronization, server-side student/course assignments, OCR search,

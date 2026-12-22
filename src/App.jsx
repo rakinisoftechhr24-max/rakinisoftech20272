@@ -159,6 +159,12 @@ const classOptions = [
   "Grade 10 · B",
 ];
 
+const initialTeachers = [
+  { id: "teacher-meera", name: "Meera Shah", title: "Mathematics Teacher", email: "meera.shah@riverdale.edu", initials: "MS", color: "lavender", classNames: ["Grade 10 · A"] },
+  { id: "teacher-rohan", name: "Rohan Desai", title: "Science Teacher", email: "rohan.desai@riverdale.edu", initials: "RD", color: "mint", classNames: ["Grade 9 · B"] },
+  { id: "teacher-nisha", name: "Nisha Verma", title: "English Teacher", email: "nisha.verma@riverdale.edu", initials: "NV", color: "peach", classNames: ["Grade 8 · C"] },
+];
+
 const moduleInfo = {
   Staff: {
     title: "Staff directory",
@@ -235,9 +241,9 @@ const moduleInfo = {
 };
 
 const schedule = [
-  { time: "09:00", end: "09:45", subject: "Mathematics", grade: "Grade 10 · Room 204", teacher: "Meera Shah", initials: "MS", color: "lavender" },
-  { time: "10:00", end: "10:45", subject: "Biology", grade: "Grade 9 · Lab 02", teacher: "Rohan Desai", initials: "RD", color: "mint" },
-  { time: "11:15", end: "12:00", subject: "English Literature", grade: "Grade 8 · Room 108", teacher: "Nisha Verma", initials: "NV", color: "peach" },
+  { time: "09:00", end: "09:45", subject: "Mathematics", grade: "Grade 10 · A · Room 204", className: "Grade 10 · A", teacher: "Meera Shah", initials: "MS", color: "lavender" },
+  { time: "10:00", end: "10:45", subject: "Biology", grade: "Grade 9 · B · Lab 02", className: "Grade 9 · B", teacher: "Rohan Desai", initials: "RD", color: "mint" },
+  { time: "11:15", end: "12:00", subject: "English Literature", grade: "Grade 8 · C · Room 108", className: "Grade 8 · C", teacher: "Nisha Verma", initials: "NV", color: "peach" },
 ];
 
 function Avatar({ initials, color = "lavender", small = false }) {
@@ -259,7 +265,7 @@ function StatCard({ icon: Icon, label, value, change, tone, trend = "up" }) {
   );
 }
 
-function StudentTable({ students, onViewAll, limit = 5, showHeading = true }) {
+function StudentTable({ students, teachers = [], onViewAll, limit = 5, showHeading = true }) {
   return (
     <section className="panel students-panel">
       {showHeading && <div className="panel-heading">
@@ -268,19 +274,20 @@ function StudentTable({ students, onViewAll, limit = 5, showHeading = true }) {
       </div>}
       <div className="table-scroll">
         <table>
-          <thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Attendance</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Student</th><th>Student ID</th><th>Class</th><th>Assigned teachers</th><th>Attendance</th><th>Status</th><th /></tr></thead>
           <tbody>
             {students.slice(0, limit ?? students.length).map((student) => (
               <tr key={student.id}>
                 <td><div className="student-name"><Avatar initials={student.initials} color={student.color} small /><span><strong>{student.name}</strong>{(student.guardianName || student.contact) && <small>{[student.guardianName, student.contact].filter(Boolean).join(" · ")}</small>}</span></div></td>
                 <td className="muted-cell">{student.id}</td>
                 <td>{student.className}</td>
+                <td>{teachers.filter((teacher) => teacher.classNames.includes(student.className)).map((teacher) => teacher.name).join(", ") || "Unassigned"}</td>
                 <td><span className="attendance-value">{student.attendance}</span></td>
                 <td><span className={`status-pill ${student.status === "Active" ? "status-active" : "status-review"}`}><i />{student.status}</span></td>
                 <td><button className="icon-button row-menu" aria-label={`More options for ${student.name}`}><MoreHorizontal size={17} /></button></td>
               </tr>
             ))}
-            {students.length === 0 && <tr><td className="empty-row" colSpan="6">No students match your search.</td></tr>}
+            {students.length === 0 && <tr><td className="empty-row" colSpan="7">No students match your search.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -288,12 +295,17 @@ function StudentTable({ students, onViewAll, limit = 5, showHeading = true }) {
   );
 }
 
-function StudentDirectory({ students, search, onAddStudent }) {
+function StudentDirectory({ students, teachers, search, onAddStudent }) {
   const [selectedClass, setSelectedClass] = useState("All classes");
+  const [selectedTeacher, setSelectedTeacher] = useState("all");
   const classes = ["All classes", ...new Set([...classOptions, ...students.map((student) => student.className)])];
-  const classStudents = selectedClass === "All classes"
+  const selectedClassStudents = selectedClass === "All classes"
     ? students
     : students.filter((student) => student.className === selectedClass);
+  const teacherClassNames = teachers.find((teacher) => teacher.id === selectedTeacher)?.classNames;
+  const classStudents = teacherClassNames
+    ? selectedClassStudents.filter((student) => teacherClassNames.includes(student.className))
+    : selectedClassStudents;
   const term = search.trim().toLowerCase();
   const visibleStudents = term
     ? classStudents.filter((student) => `${student.name} ${student.id} ${student.className} ${student.guardianName || ""} ${student.contact || ""}`.toLowerCase().includes(term))
@@ -309,7 +321,7 @@ function StudentDirectory({ students, search, onAddStudent }) {
         <button className="primary-button" onClick={() => onAddStudent(selectedClass === "All classes" ? classOptions[0] : selectedClass)}><Plus size={17} />Add student</button>
       </div>
       <section className="panel full-students-panel">
-        <div className="panel-heading"><div><h2>Student directory</h2><p>{students.length} student records · {selectedClass}</p></div></div>
+        <div className="panel-heading"><div><h2>Student directory</h2><p>{visibleStudents.length} student {visibleStudents.length === 1 ? "record" : "records"} · {selectedClass}{selectedTeacher !== "all" ? ` · ${teachers.find((teacher) => teacher.id === selectedTeacher)?.name || ""}` : ""}</p></div></div>
         <div className="class-filter-list" aria-label="Filter students by class">
           {classes.map((className) => (
             <button key={className} className={`class-filter${selectedClass === className ? " class-filter-active" : ""}`} aria-pressed={selectedClass === className} onClick={() => setSelectedClass(className)}>
@@ -317,7 +329,13 @@ function StudentDirectory({ students, search, onAddStudent }) {
             </button>
           ))}
         </div>
-        <StudentTable students={visibleStudents} limit={null} showHeading={false} />
+        <label className="teacher-filter">Filter by teacher
+          <select value={selectedTeacher} onChange={(event) => setSelectedTeacher(event.target.value)}>
+            <option value="all">All teachers</option>
+            {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
+          </select>
+        </label>
+        <StudentTable students={visibleStudents} teachers={teachers} limit={null} showHeading={false} />
       </section>
     </div>
   );
@@ -352,6 +370,132 @@ function AdmissionsPage({ admissions, onNewApplication, onCompleteAdmission }) {
         ) : (
           <div className="admissions-empty"><ClipboardList size={22} /><strong>No applications yet</strong><span>Add an application to start tracking admissions.</span></div>
         )}
+      </section>
+    </div>
+  );
+}
+
+function TeacherManagement({ teachers, students, onAddTeacher, onEditTeacher, onManageClass }) {
+  return (
+    <div className="students-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">INSTITUTION · STAFF</span><h1>Teacher Management</h1><p>Manage teacher profiles, class assignments, and class rosters.</p></div>
+        <button className="primary-button" onClick={onAddTeacher}><Plus size={17} />Add teacher</button>
+      </div>
+      <section className="teacher-total-card">
+        <span className="teacher-total-icon"><UsersRound size={18} /></span>
+        <span><small>Number of teachers</small><strong>{teachers.length}</strong></span>
+      </section>
+      <section className="panel full-students-panel teacher-directory-panel">
+        <div className="panel-heading"><div><h2>Teacher directory</h2><p>All teacher profiles and their current class assignments.</p></div></div>
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>Teacher</th><th>Contact</th><th>Assigned classes</th><th>Students</th><th /></tr></thead>
+            <tbody>
+              {teachers.map((teacher) => {
+                const assignedStudents = students.filter((student) => teacher.classNames.includes(student.className));
+                return (
+                  <tr key={teacher.id}>
+                    <td><div className="teacher-directory-name"><Avatar initials={teacher.initials} color={teacher.color} small /><span><strong>{teacher.name}</strong><small>{teacher.title}</small></span></div></td>
+                    <td className="muted-cell">{teacher.email}</td>
+                    <td>{teacher.classNames.length ? teacher.classNames.join(", ") : "No classes assigned"}</td>
+                    <td>{assignedStudents.length}</td>
+                    <td><button className="secondary-button teacher-edit-button" onClick={() => onEditTeacher(teacher)}>Edit</button></td>
+                  </tr>
+                );
+              })}
+              {teachers.length === 0 && <tr><td className="empty-row" colSpan="5">No teacher profiles yet. Add a teacher to get started.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <div className="teacher-class-grid teacher-admin-class-grid">
+        {classOptions.map((className) => {
+          const assignedTeachers = teachers.filter((teacher) => teacher.classNames.includes(className));
+          const classStudents = students.filter((student) => student.className === className);
+          return (
+            <section className="panel teacher-assignment-card" key={className}>
+              <div className="panel-heading"><div><h2>{className}</h2><p>{assignedTeachers.length} assigned {assignedTeachers.length === 1 ? "teacher" : "teachers"}</p></div><span className="participant-count">{classStudents.length} {classStudents.length === 1 ? "student" : "students"}</span></div>
+              <div className="assigned-teacher-list">
+                {assignedTeachers.length
+                  ? assignedTeachers.map((teacher) => <div className="assigned-teacher" key={teacher.id}><Avatar initials={teacher.initials} color={teacher.color} small /><span><strong>{teacher.name}</strong><small>{teacher.title}</small></span></div>)
+                  : <p className="teacher-empty-inline">No teachers assigned to this class.</p>}
+              </div>
+              <div className="teacher-student-mapping"><strong>Students in this class</strong><small>{classStudents.length ? classStudents.map((student) => student.name).join(", ") : "No students enrolled yet."}</small></div>
+              <button className="secondary-button teacher-manage-button" onClick={() => onManageClass(className)}>Manage class assignments</button>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TeacherEditorModal({ teacher, onClose, onSave }) {
+  const [name, setName] = useState(teacher?.name || "");
+  const [title, setTitle] = useState(teacher?.title || "");
+  const [email, setEmail] = useState(teacher?.email || "");
+  const [classNames, setClassNames] = useState(teacher?.classNames || []);
+  function toggleClass(className) {
+    setClassNames((current) => current.includes(className)
+      ? current.filter((item) => item !== className)
+      : [...current, className]);
+  }
+  function submit(event) {
+    event.preventDefault();
+    const saved = onSave({ ...teacher, name: name.trim(), title: title.trim(), email: email.trim(), classNames });
+    if (saved) onClose();
+  }
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="modal teacher-modal" role="dialog" aria-modal="true" aria-labelledby="teacher-modal-title">
+        <button className="icon-button modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button>
+        <div className="modal-icon"><UsersRound size={20} /></div>
+        <span className="eyebrow">TEACHER DIRECTORY</span>
+        <h2 id="teacher-modal-title">{teacher ? "Edit teacher" : "Add teacher"}</h2>
+        <p>Update teacher details and select their assigned classes.</p>
+        <form onSubmit={submit}>
+          <label htmlFor="teacher-name">Full name</label>
+          <input id="teacher-name" autoFocus required value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Meera Shah" />
+          <label htmlFor="teacher-title">Role or subject</label>
+          <input id="teacher-title" required value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Mathematics Teacher" />
+          <label htmlFor="teacher-email">Email</label>
+          <input id="teacher-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="teacher@school.edu" />
+          <fieldset className="teacher-class-picker">
+            <legend>Assigned classes</legend>
+            <div>{classOptions.map((className) => <label className="teacher-class-checkbox" key={className}><input type="checkbox" checked={classNames.includes(className)} onChange={() => toggleClass(className)} />{className}</label>)}</div>
+          </fieldset>
+          <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button"><Check size={15} />Save teacher</button></div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function ClassAssignmentModal({ className, teachers, onClose, onSave }) {
+  const [teacherIds, setTeacherIds] = useState(() => teachers.filter((teacher) => teacher.classNames.includes(className)).map((teacher) => teacher.id));
+  function toggleTeacher(teacherId) {
+    setTeacherIds((current) => current.includes(teacherId)
+      ? current.filter((id) => id !== teacherId)
+      : [...current, teacherId]);
+  }
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="modal teacher-modal" role="dialog" aria-modal="true" aria-labelledby="class-assignment-title">
+        <button className="icon-button modal-close" onClick={onClose} aria-label="Close dialog"><X size={18} /></button>
+        <div className="modal-icon"><BookOpen size={20} /></div>
+        <span className="eyebrow">CLASS ASSIGNMENTS</span>
+        <h2 id="class-assignment-title">{className}</h2>
+        <p>Select every teacher assigned to this class. Students in this class are automatically included in their rosters.</p>
+        <div className="teacher-assignment-options">
+          {teachers.map((teacher) => <label className="teacher-assignment-option" key={teacher.id}>
+            <input type="checkbox" checked={teacherIds.includes(teacher.id)} onChange={() => toggleTeacher(teacher.id)} />
+            <Avatar initials={teacher.initials} color={teacher.color} small />
+            <span><strong>{teacher.name}</strong><small>{teacher.title} · {teacher.email}</small></span>
+          </label>)}
+          {teachers.length === 0 && <p className="teacher-empty-inline">Add teacher profiles before assigning this class.</p>}
+        </div>
+        <div className="modal-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="button" className="primary-button" onClick={() => { onSave(className, teacherIds); onClose(); }}><Check size={15} />Save assignments</button></div>
       </section>
     </div>
   );
@@ -470,32 +614,36 @@ function PortalMetric({ icon: Icon, label, value, detail, tone }) {
   );
 }
 
-function TeacherDashboard({ date, onNavigate }) {
+function TeacherDashboard({ date, teacher, students, onNavigate }) {
+  const classNames = teacher?.classNames || [];
+  const todaysClasses = schedule.filter((item) => classNames.includes(item.className));
+  const assignedStudents = students.filter((student) => classNames.includes(student.className));
   return (
     <div className="portal-page">
       <div className="page-heading">
-        <div><span className="eyebrow">RAKINI TEACHER APP · {date.toLocaleUpperCase("en-US")}</span><h1>Your teaching day</h1><p>Welcome back, Meera. Here's what's on your schedule.</p></div>
+        <div><span className="eyebrow">RAKINI TEACHER APP · {date.toLocaleUpperCase("en-US")}</span><h1>Your teaching day</h1><p>{teacher ? `Welcome back, ${teacher.name}. Here's your assigned classes and students.` : "Your account is not linked to a teacher profile."}</p></div>
         <button className="primary-button" onClick={() => onNavigate("Attendance")}><CalendarCheck size={16} />Take attendance</button>
       </div>
       <section className="portal-metrics">
-        <PortalMetric icon={BookOpen} label="Classes today" value="4" detail="Across 3 grade levels" tone="stat-violet" />
-        <PortalMetric icon={UsersRound} label="My students" value="126" detail="Across your classes" tone="stat-blue" />
+        <PortalMetric icon={BookOpen} label="Classes today" value={todaysClasses.length} detail={`Across ${classNames.length} assigned classes`} tone="stat-violet" />
+        <PortalMetric icon={UsersRound} label="My students" value={assignedStudents.length} detail="In your assigned classes" tone="stat-blue" />
         <PortalMetric icon={ClipboardList} label="To review" value="18" detail="Assignment submissions" tone="stat-orange" />
         <PortalMetric icon={CalendarCheck} label="Attendance" value="2 left" detail="Registers to complete" tone="stat-green" />
       </section>
       <div className="portal-content-grid">
         <section className="panel portal-panel">
-          <div className="panel-heading"><div><h2>Today's classes</h2><p>Your teaching schedule · {date}</p></div><button className="text-button" onClick={() => onNavigate("My Classes")}>My classes <ArrowRight size={14} /></button></div>
+          <div className="panel-heading"><div><h2>Today's classes</h2><p>Your assigned schedule · {date}</p></div><button className="text-button" onClick={() => onNavigate("My Classes")}>My classes <ArrowRight size={14} /></button></div>
           <div className="portal-class-list">
-            {schedule.map((item, index) => (
+            {todaysClasses.map((item, index) => (
               <button className="portal-class-row" key={item.subject} onClick={() => onNavigate("My Classes")}>
                 <span className="portal-class-time">{item.time}<small>{item.end}</small></span>
-                <Avatar initials={item.initials} color={item.color} />
+                <Avatar initials={teacher?.initials || item.initials} color={teacher?.color || item.color} />
                 <span className="portal-class-copy"><strong>{item.subject}</strong><small>{item.grade}</small></span>
                 <span className={`class-state${index === 0 ? " class-state-now" : ""}`}>{index === 0 ? "Up next" : "Upcoming"}</span>
                 <ChevronRight size={15} />
               </button>
             ))}
+            {todaysClasses.length === 0 && <p className="teacher-empty-inline">{teacher ? "No classes are assigned to your schedule yet." : "Contact your administrator to link your teacher profile."}</p>}
           </div>
         </section>
         <section className="panel portal-panel">
@@ -506,6 +654,38 @@ function TeacherDashboard({ date, onNavigate }) {
         </section>
       </div>
       <button className="portal-ai-banner" onClick={() => onNavigate("AI Teacher")}><span className="portal-ai-icon"><Sparkles size={18} /></span><span><strong>Meet your AI Teacher assistant</strong><small>Explore lesson planning and classroom ideas. AI features are a preview in this demo.</small></span><ArrowRight size={17} /></button>
+    </div>
+  );
+}
+
+function TeacherClassesPage({ teacher, students, teachers, onBack }) {
+  const classNames = teacher?.classNames || [];
+  return (
+    <div className="students-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">TEACHER WORKSPACE</span><h1>My Classes</h1><p>{teacher ? `Students are shown only for classes assigned to ${teacher.name}.` : "No teacher profile is linked to this account."}</p></div>
+        <button className="secondary-button" onClick={onBack}><ChevronRight className="back-icon" size={16} />Back to dashboard</button>
+      </div>
+      {teacher && classNames.length > 0 ? (
+        <div className="teacher-class-grid">
+          {classNames.map((className) => {
+            const classStudents = students.filter((student) => student.className === className);
+            const classTeachers = teachers.filter((item) => item.classNames.includes(className));
+            return (
+              <section className="panel teacher-roster-panel" key={className}>
+                <div className="panel-heading"><div><h2>{className}</h2><p>Assigned teachers: {classTeachers.map((item) => item.name).join(", ") || "None"}</p></div><span className="participant-count">{classStudents.length} {classStudents.length === 1 ? "student" : "students"}</span></div>
+                {classStudents.length ? (
+                  <div className="teacher-roster-list">
+                    {classStudents.map((student) => <div className="teacher-roster-row" key={student.id}><Avatar initials={student.initials} color={student.color} small /><span><strong>{student.name}</strong><small>{student.id}</small></span><span className="status-pill status-active"><i />{student.status}</span></div>)}
+                  </div>
+                ) : <p className="teacher-empty-inline">No students are enrolled in this class yet.</p>}
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <section className="panel teacher-empty-panel">{teacher ? "No classes are assigned to your teacher profile yet." : "Ask the administrator to link your account to a teacher profile."}</section>
+      )}
     </div>
   );
 }
@@ -666,11 +846,15 @@ export default function App() {
     return role === "Teacher" ? "Dashboard" : role === "Student" ? "Home" : "Overview";
   });
   const [students, setStudents] = useState(initialStudents);
+  const [teachers, setTeachers] = useState(initialTeachers);
   const [admissions, setAdmissions] = useState([]);
   const [search, setSearch] = useState("");
   const [studentModalClass, setStudentModalClass] = useState(classOptions[0]);
   const [showStudentModal, setShowStudentModal] = useState(false);
   const [showAdmissionModal, setShowAdmissionModal] = useState(false);
+  const [showTeacherModal, setShowTeacherModal] = useState(false);
+  const [editingTeacher, setEditingTeacher] = useState(null);
+  const [managingClass, setManagingClass] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showAppSwitcher, setShowAppSwitcher] = useState(false);
@@ -812,7 +996,16 @@ export default function App() {
     if (!term) return students;
     return students.filter((student) => `${student.name} ${student.id} ${student.className}`.toLowerCase().includes(term));
   }, [search, students]);
-  const currentRole = roleMeta[activeRole];
+  const currentTeacher = useMemo(() => {
+    if (auth.configured) {
+      if (auth.role !== "teacher" || !auth.user?.email) return null;
+      return teachers.find((teacher) => teacher.email.toLowerCase() === auth.user.email.toLowerCase()) || null;
+    }
+    return teachers.find((teacher) => teacher.id === "teacher-meera") || teachers[0] || null;
+  }, [auth.configured, auth.role, auth.user?.email, teachers]);
+  const currentRole = activeRole === "Teacher" && currentTeacher
+    ? { ...roleMeta.Teacher, name: currentTeacher.name, shortName: `${currentTeacher.name.split(/\s+/)[0]} ${currentTeacher.name.split(/\s+/).slice(-1)[0][0]}.`, initials: currentTeacher.initials }
+    : roleMeta[activeRole];
   const homePage = activeRole === "Teacher" ? "Dashboard" : activeRole === "Student" ? "Home" : "Overview";
   const activeNavigation = activeRole === "Admin" ? navigation : roleNavigation[activeRole];
 
@@ -824,6 +1017,10 @@ export default function App() {
   }
 
   function switchRole(role) {
+    if (auth.configured && (!auth.user || auth.role !== role.toLowerCase())) {
+      setToast(auth.user ? "Your account cannot switch to another role's workspace." : "Sign in before opening a role-specific workspace.");
+      return;
+    }
     setActiveRole(role);
     setActivePage(role === "Teacher" ? "Dashboard" : role === "Student" ? "Home" : "Overview");
     const url = new URL(window.location.href);
@@ -1043,6 +1240,42 @@ export default function App() {
     setToast(`${admission.name} was enrolled in ${admission.className} and added to Students.`);
   }
 
+  function saveTeacher(profile) {
+    const existing = profile.id ? teachers.find((teacher) => teacher.id === profile.id) : null;
+    const duplicateEmail = teachers.some((teacher) => teacher.id !== existing?.id && teacher.email.toLowerCase() === profile.email.toLowerCase());
+    if (duplicateEmail) {
+      setToast("A teacher with this email already exists.");
+      return false;
+    }
+    const initials = profile.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+    const color = existing?.color || ["lavender", "peach", "mint", "blue", "rose"][teachers.length % 5];
+    const teacher = {
+      ...profile,
+      id: existing?.id || `teacher-${Date.now()}`,
+      initials,
+      color,
+    };
+    setTeachers((current) => existing
+      ? current.map((item) => item.id === existing.id ? teacher : item)
+      : [...current, teacher]);
+    setShowTeacherModal(false);
+    setEditingTeacher(null);
+    setToast(`${teacher.name}'s profile was ${existing ? "updated" : "added"}.`);
+    return true;
+  }
+
+  function saveClassAssignments(className, teacherIds) {
+    const assignedIds = new Set(teacherIds);
+    setTeachers((current) => current.map((teacher) => ({
+      ...teacher,
+      classNames: assignedIds.has(teacher.id)
+        ? teacher.classNames.includes(className) ? teacher.classNames : [...teacher.classNames, className]
+        : teacher.classNames.filter((item) => item !== className),
+    })));
+    setManagingClass("");
+    setToast(`Teacher assignments for ${className} were updated.`);
+  }
+
   return (
     <div className="app-shell">
       {mobileNavOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
@@ -1107,6 +1340,8 @@ export default function App() {
         <div className="content-area">
           {activeRole !== "Admin" && activePage === "Assignments" ? (
             <Assignments key={activeRole} role={activeRole} auth={auth} />
+          ) : activeRole === "Teacher" && activePage === "My Classes" ? (
+            <TeacherClassesPage teacher={currentTeacher} students={students} teachers={teachers} onBack={() => navigate("Dashboard")} />
           ) : activeRole === "Teacher" && activePage === "Smart Classroom" ? (
             <TeacherClassroomPage meeting={meetingSession} onCreate={createMeeting} onStart={startMeeting} onReview={() => navigate("Live Classroom")} onCopyLink={copyMeetingLink} auth={auth} />
           ) : activeRole === "Student" && activePage === "Smart Classroom" ? (
@@ -1130,7 +1365,7 @@ export default function App() {
           ) : activeRole !== "Admin" ? (
             activePage === homePage
               ? activeRole === "Teacher"
-                ? <TeacherDashboard date={today} onNavigate={navigate} />
+              ? <TeacherDashboard date={today} teacher={currentTeacher} students={students} onNavigate={navigate} />
                 : <StudentDashboard date={today} meeting={meetingSession} sharedNotes={sharedNotes} onNavigate={navigate} onJoinMeeting={() => joinMeeting()} />
               : activeRole === "Student" && activePage === "My Digital Notebooks"
                 ? <StudentNotebooks sharedNotes={sharedNotes} initialSubject={notebookTarget} onOpenSharedNotes={() => navigate("Smart Classroom")} />
@@ -1143,7 +1378,7 @@ export default function App() {
               </div>
               <section className="stats-grid" aria-label="Institution summary">
                 <StatCard icon={GraduationCap} label="Total students" value="2,840" change="+8.2%" tone="stat-violet" />
-                <StatCard icon={UsersRound} label="Teaching staff" value="128" change="+4.6%" tone="stat-blue" />
+                <StatCard icon={UsersRound} label="Teaching staff" value={teachers.length} change="+4.6%" tone="stat-blue" />
                 <StatCard icon={CalendarCheck} label="Attendance today" value="94.2%" change="+2.4%" tone="stat-green" />
                 <StatCard icon={WalletCards} label="Fee collection" value="₹18.4L" change="-1.8%" tone="stat-orange" trend="down" />
               </section>
@@ -1160,13 +1395,23 @@ export default function App() {
                   <p className="ai-disclaimer">Illustrative insights based on sample data.</p>
                 </section>
               </div>
-              <StudentTable students={filteredStudents} onViewAll={() => navigate("Students")} />
+              <StudentTable students={filteredStudents} teachers={teachers} onViewAll={() => navigate("Students")} />
               <footer className="page-footer"><span>© 2025 Rakini Smart Education</span><span><span className="online-dot" /> All systems operational <span className="footer-separator">·</span> Demo workspace</span></footer>
             </>
+          ) : activePage === "Staff" ? (
+            auth.configured && auth.role !== "admin"
+              ? <section className="panel teacher-empty-panel">Administrator access is required to manage teacher assignments.</section>
+              : <TeacherManagement
+                teachers={teachers}
+                students={students}
+                onAddTeacher={() => { setEditingTeacher(null); setShowTeacherModal(true); }}
+                onEditTeacher={(teacher) => { setEditingTeacher(teacher); setShowTeacherModal(true); }}
+                onManageClass={setManagingClass}
+              />
           ) : activePage === "Admissions" ? (
             <AdmissionsPage admissions={admissions} onNewApplication={() => setShowAdmissionModal(true)} onCompleteAdmission={completeAdmission} />
           ) : activePage === "Students" ? (
-            <StudentDirectory students={students} search={search} onAddStudent={(className) => { setShowStudentModal(true); setStudentModalClass(className); }} />
+            <StudentDirectory students={students} teachers={teachers} search={search} onAddStudent={(className) => { setShowStudentModal(true); setStudentModalClass(className); }} />
           ) : (
             <ModulePage name={activePage} onBack={() => navigate("Overview")} />
           )}
@@ -1174,6 +1419,8 @@ export default function App() {
       </main>
       {showStudentModal && <AddStudentModal initialClass={studentModalClass} onClose={() => setShowStudentModal(false)} onAdd={addStudent} />}
       {showAdmissionModal && <AddAdmissionModal onClose={() => setShowAdmissionModal(false)} onAdd={addAdmission} />}
+      {showTeacherModal && <TeacherEditorModal teacher={editingTeacher} onClose={() => { setShowTeacherModal(false); setEditingTeacher(null); }} onSave={saveTeacher} />}
+      {managingClass && <ClassAssignmentModal className={managingClass} teachers={teachers} onClose={() => setManagingClass("")} onSave={saveClassAssignments} />}
       {toast && <div className="toast" role="status"><span><Check size={15} /></span>{toast}<button aria-label="Dismiss notification" onClick={() => setToast("")}><X size={15} /></button></div>}
     </div>
   );
