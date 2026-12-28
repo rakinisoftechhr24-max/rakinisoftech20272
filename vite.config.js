@@ -4,9 +4,17 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
-    allowedHosts: [".adcproxy.io"],
+    allowedHosts: [".adcproxy.io", ".all-hands.dev"],
     proxy: {
-      "/api": "http://localhost:8787",
+      "/api": {
+        target: "http://localhost:8787",
+        changeOrigin: true,
+        configure(proxy) {
+          // The dev server serves the app on a different origin than the API,
+          // so drop the browser Origin header and let the API treat it as internal.
+          proxy.on("proxyReq", (request) => request.removeHeader("origin"));
+        },
+      },
     },
   },
   build: {

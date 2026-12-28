@@ -4,6 +4,30 @@ import express from "express";
 import { createClient } from "@supabase/supabase-js";
 import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk";
 import { randomUUID } from "node:crypto";
+import { debugPython, languageCatalog, runCode } from "./codeRunner.js";
+import {
+  createWorkspaceProject,
+  deleteWorkspaceProject,
+  getReview,
+  getWorkspaceProject,
+  listReviews,
+  listWorkspaceProjects,
+  reviewWorkspaceProject,
+  shareWorkspaceProject,
+  submitWorkspaceProject,
+  updateWorkspaceProject,
+} from "./codeWorkspaces.js";
+import {
+  createProject,
+  getProject,
+  listNotifications,
+  listProjects,
+  markNotifications,
+  reviewSubmission,
+  saveWorkspace,
+  submitProject,
+  updateProject,
+} from "./codeProjects.js";
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
@@ -886,6 +910,162 @@ app.post("/api/assignments/:id/submissions/:submissionId/grade", async (req, res
     return next(error);
   }
 });
+
+const codeHits = new Map();
+const CODE_RATE_WINDOW_MS = 60_000;
+const CODE_RATE_LIMIT = 40;
+const CODE_MAX_CONCURRENT = 3;
+let codeActive = 0;
+
+function codeRateLimit(req, res, next) {
+  const key = req.ip || "unknown";
+  const now = Date.now();
+  const hits = (codeHits.get(key) || []).filter((stamp) => now - stamp < CODE_RATE_WINDOW_MS);
+  if (hits.length >= CODE_RATE_LIMIT) {
+    return res.status(429).json({ error: "Too many executions. Wait a minute and try again." });
+  }
+  hits.push(now);
+  codeHits.set(key, hits);
+  return next();
+}
+
+function codeSlot(req, res, next) {
+  if (codeActive >= CODE_MAX_CONCURRENT) {
+    return res.status(429).json({ error: "The code sandbox is busy. Try again in a moment." });
+  }
+  codeActive += 1;
+  res.on("close", () => { codeActive = Math.max(0, codeActive - 1); });
+  return next();
+}
+
+app.get("/api/code/languages", (_req, res) => {
+  res.json({ languages: languageCatalog() });
+});
+
+app.post("/api/code/run", codeRateLimit, codeSlot, async (req, res) => {
+  try {
+    const { language, code, stdin } = req.body || {};
+    const result = await runCode({ language, code, stdin });
+    return res.json(result);
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({ error: error.message || "Execution failed." });
+  }
+});
+
+app.post("/api/code/debug", codeRateLimit, codeSlot, async (req, res) => {
+  try {
+    const { code } = req.body || {};
+    return res.json(await debugPython(code));
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({ error: error.message || "Debugger failed." });
+  }
+});
+
+async function resolveCodeIdentity(req) {
+  const authorization = req.get("authorization");
+  if (supabaseConfigured) {
+    if (!authorization) {
+      const error = new Error("Sign in to continue.");
+      error.statusCode = 401;
+      throw error;
+    }
+    const { data, error } = await authClient.auth.getUser(authorization.replace(/^Bearer\s+/i, ""));
+    if (error || !data.user) {
+      const failure = new Error("Your session is invalid or expired. Sign in again.");
+      failure.statusCode = 401;
+      throw failure;
+    }
+    const meta = data.user.app_metadata || {};
+    return {
+      userId: data.user.id,
+      role: typeof meta.role === "string" ? meta.role.toLowerCase() : "",
+      name: data.user.email || "Member",
+      classIds: Array.isArray(meta.class_ids) ? meta.class_ids : [],
+      collegeId: typeof meta.college_id === "string" ? meta.college_id : "default-college",
+    };
+  }
+
+  // Demo workspaces have no Supabase session, so the browser sends the persona it
+  // is showing. Replace this with Supabase app_metadata before production use.
+  const role = (req.get("x-rakini-role") || "").toLowerCase();
+  const userId = req.get("x-rakini-user");
+  const collegeId = req.get("x-rakini-college");
+  if (!["teacher", "student"].includes(role) || !userId || !collegeId) {
+    const error = new Error("Open the Code Lab from a teacher or student workspace.");
+    error.statusCode = 401;
+    throw error;
+  }
+  let classIds = [];
+  try {
+    classIds = JSON.parse(req.get("x-rakini-classes") || "[]");
+  } catch {
+    classIds = [];
+  }
+  let name = userId;
+  try {
+    name = decodeURIComponent(req.get("x-rakini-name") || "") || userId;
+  } catch {
+    name = userId;
+  }
+  return {
+    userId,
+    role,
+    name,
+    classIds: Array.isArray(classIds) ? classIds.filter((id) => typeof id === "string") : [],
+    collegeId,
+  };
+}
+
+function projectRoute(handler) {
+  return async (req, res) => {
+    try {
+      const identity = await resolveCodeIdentity(req);
+      return res.json(await handler(identity, req));
+    } catch (error) {
+      return res.status(error.statusCode || 500).json({ error: error.message || "The project request failed." });
+    }
+  };
+}
+
+app.get("/api/code/projects", projectRoute((identity) => listProjects(identity)));
+
+app.post("/api/code/projects", projectRoute((identity, req) => createProject(identity, req.body || {})));
+
+app.get("/api/code/projects/:id", projectRoute((identity, req) => getProject(identity, req.params.id)));
+
+app.patch("/api/code/projects/:id", projectRoute((identity, req) => updateProject(identity, req.params.id, req.body || {})));
+
+app.put("/api/code/projects/:id/workspace", projectRoute((identity, req) => saveWorkspace(identity, req.params.id, req.body || {})));
+
+app.post("/api/code/projects/:id/submit", projectRoute((identity, req) => submitProject(identity, req.params.id, req.body || {})));
+
+app.post("/api/code/projects/:id/submissions/:submissionId/review", projectRoute((identity, req) => (
+  reviewSubmission(identity, req.params.id, req.params.submissionId, req.body || {})
+)));
+
+app.get("/api/code/notifications", projectRoute(async (identity) => ({ notifications: await listNotifications(identity) })));
+
+app.post("/api/code/notifications/read", projectRoute((identity, req) => markNotifications(identity, req.body?.ids)));
+
+app.get("/api/code/workspace/projects", projectRoute((identity) => listWorkspaceProjects(identity)));
+
+app.post("/api/code/workspace/projects", projectRoute((identity, req) => createWorkspaceProject(identity, req.body || {})));
+
+app.get("/api/code/workspace/projects/:id", projectRoute((identity, req) => getWorkspaceProject(identity, req.params.id)));
+
+app.patch("/api/code/workspace/projects/:id", projectRoute((identity, req) => updateWorkspaceProject(identity, req.params.id, req.body || {})));
+
+app.delete("/api/code/workspace/projects/:id", projectRoute((identity, req) => deleteWorkspaceProject(identity, req.params.id)));
+
+app.post("/api/code/workspace/projects/:id/submit", projectRoute((identity, req) => submitWorkspaceProject(identity, req.params.id, req.body || {})));
+
+app.post("/api/code/workspace/projects/:id/share", projectRoute((identity, req) => shareWorkspaceProject(identity, req.params.id, req.body || {})));
+
+app.get("/api/code/workspace/reviews", projectRoute(async (identity) => ({ reviews: await listReviews(identity) })));
+
+app.get("/api/code/workspace/reviews/:id", projectRoute((identity, req) => getReview(identity, req.params.id)));
+
+app.post("/api/code/workspace/reviews/:id/review", projectRoute((identity, req) => reviewWorkspaceProject(identity, req.params.id, req.body || {})));
 
 app.use((error, _req, res, _next) => {
   console.error("Classroom API request failed.", error);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -13,6 +13,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock3,
+  CodeXml,
   FileCheck2,
   GraduationCap,
   LayoutDashboard,
@@ -41,6 +42,8 @@ import { sampleTeacherResources } from "./digitalLibraryData.js";
 import { liveKitClientConfigured, useAuth } from "./auth.jsx";
 import { liveKitRequest } from "./livekitApi.js";
 
+const CodeLab = lazy(() => import("./CodeLab.jsx"));
+
 const navigation = [
   { label: "Workspace", items: [{ name: "Overview", icon: LayoutDashboard }] },
   {
@@ -58,6 +61,7 @@ const navigation = [
     items: [
       { name: "Courses", icon: BookOpen },
       { name: "Examinations", icon: FileCheck2 },
+      { name: "Code Lab", icon: CodeXml, badge: "NEW" },
       { name: "AI Tutor", icon: Sparkles, badge: "AI" },
     ],
   },
@@ -81,6 +85,7 @@ const roleNavigation = {
       { name: "Lesson Planner", icon: CalendarDays },
       { name: "AI Teacher", icon: Sparkles, badge: "AI" },
       { name: "Assignments", icon: ClipboardList },
+      { name: "Code Lab", icon: CodeXml, badge: "NEW" },
       { name: "Question Papers", icon: FileCheck2 },
       { name: "Smart Classroom", icon: CalendarDays },
       { name: "Student Analytics", icon: ChartNoAxesCombined },
@@ -96,6 +101,7 @@ const roleNavigation = {
       { name: "Digital Books", icon: BookOpen },
       { name: "Smart Classroom", icon: CalendarDays },
       { name: "Assignments", icon: ClipboardList },
+      { name: "Code Lab", icon: CodeXml, badge: "NEW" },
       { name: "Exams", icon: FileCheck2 },
       { name: "Results", icon: ChartNoAxesCombined },
       { name: "Attendance", icon: CalendarCheck },
@@ -1854,7 +1860,19 @@ export default function App() {
         </header>
 
         <div className="content-area">
-          {activeRole !== "Admin" && activePage === "Assignments" ? (
+          {activePage === "Code Lab" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading the code editor…</div>}>
+              <CodeLab
+                onToast={setToast}
+                role={activeRole}
+                teacher={currentTeacher}
+                student={currentStudent}
+                students={students}
+                teachers={teachers}
+                auth={auth}
+              />
+            </Suspense>
+          ) : activeRole !== "Admin" && activePage === "Assignments" ? (
             <Assignments key={activeRole} role={activeRole} auth={auth} />
           ) : activeRole === "Student" && activePage === "My Courses" ? (
             <StudentCoursesPage student={currentStudent} courses={courses} students={students} onEnroll={enrollCurrentStudent} />
