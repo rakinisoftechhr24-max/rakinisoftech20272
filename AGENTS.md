@@ -6,8 +6,10 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
 dev server and `vite preview`. `vite preview` binds every interface (`host: true`)
 because the sandbox gateway reaches the container by IP, not by localhost.
 
-Python needs `sympy` for the symbolic maths engine and `pypdf` for the result and
-exam suites; both are installed with `pip3 install sympy pypdf`.
+Python needs `sympy` for the symbolic maths engine, `pypdf` for the result and exam
+suites, and `edge-tts` for the key-free neural voices behind Read aloud; all three
+are installed with `pip3 install sympy pypdf edge-tts`. Without `edge-tts` the TTS
+route answers 503 `no_voice_provider` and the browser voice is used instead.
 
 ## Layout
 
@@ -62,9 +64,29 @@ exam suites; both are installed with `pip3 install sympy pypdf`.
 - `server/ai/verify.js` — independent checks (maths, citations, grounding) and the
   confidence score. Answers that fail are labelled unverified, never silently
   passed.
-- `src/AITutor.jsx` — the AI Teacher workspace (agent rail, streaming thread with
-  KaTeX, insight/documents/practice panels). `src/aiClient.js` holds the fetch and
-  SSE plumbing; `src/aiTutor.css` is scoped to `.ai-*` classes.
+- `server/ai/model/` — the only place that talks to a language model, speech
+  service or embedding API. `registry.js` lists the eight providers with their
+  protocol, model host and env key; `chatapi.js` / `messagesapi.js` /
+  `generateapi.js` are the OpenAI, Anthropic and Gemini wire formats;
+  `voice.js` holds the five speech providers and the maths-to-speech rewrite.
+  `index.js` resolves configuration (saved settings, then environment), builds
+  the fallback chain and exports `chatComplete`, `streamChat`, `embedTexts`,
+  `transcribeAudio`, `probeProvider`. Never call `fetch` on a provider from
+  anywhere else.
+- `server/ai/access.js` — college-managed vs independent subject access, the
+  allocation store and `guardSubjectAccess`. The chat route calls it before the
+  engine, so an out-of-scope subject answers `teacher_not_allowed` rather than
+  being quietly answered.
+- `src/AITutor.jsx` — the AI Teacher workspace: subject chips, the teacher
+  picker, the stage header with the voice control, the streaming thread (KaTeX
+  and RichText), the Insight/Documents/Practice panel, and the subject chooser
+  for independent students. `src/aiClient.js` holds the fetch and SSE plumbing;
+  `src/aiRichText.jsx` renders the answer markdown; `src/aiTutor.css` is scoped
+  to `.ai-*` classes.
+- `src/AITeacherStudio.jsx` — admin tabs (lesson plan, question paper, class
+  report, model settings, subject access). `AIModelSettings.jsx` is the
+  provider/key/fallback form and `AISubjectAllocation.jsx` the per-student
+  subject picker.
 - `src/projectReport.js` — jsPDF project report (details, numbered source, run
   output or error report, page footer) with download and print entry points.
 - `scripts/e2e-platform.mjs` — Playwright regression for projects, reviews,
@@ -155,6 +177,11 @@ exam suites; both are installed with `pip3 install sympy pypdf`.
 - `npm run test:all` runs the three suites with a fresh API and empty
   `server/data/` per suite; run the individual suites only after clearing the
   store and restarting the API yourself.
+- To exercise the model path without a vendor key, point the `custom` provider at
+  a local OpenAI-compatible stub (`PUT /api/ai/admin/providers` with
+  `baseUrl: http://127.0.0.1:<port>/v1`), then revert with `{"provider":"none"}`.
+  The chat payload reports `provider: "language-model"` and the stub's `model`
+  when the answer really came from the model.
 - `node --watch` keeps the previous module state on restart only when the file
   changes; deleting `server/data/code-projects.json` while the API runs leaves
   the in-memory store intact. Restart the API after clearing it. The same
@@ -240,3 +267,24 @@ exam suites; both are installed with `pip3 install sympy pypdf`.
   Kannada, Gujarati, Gurmukhi and Bengali render as boxes.
 - Result/exam suites need `pypdf` (or `pdftotext`) to read the PDFs they assert on;
   without it the PDF checks fail even though the app is fine.
+
+- Provider keys are write-only from the browser's point of view: the settings
+  form loads an empty key field and the server returns only a masked form. Any
+  code that "tests" or "saves" a provider must therefore fall back to the stored
+  key when the field is blank, or it will fail with "needs a base URL, a model
+  and a key".
+- A saved provider setting beats the environment, so a workspace left pointing at
+  a local mock (for example `http://127.0.0.1:8799/v1`) answers from the verified
+  notes with an honest note once that process stops. Saving an empty provider in
+  the admin screen clears the model, base URL and key and returns to env config.
+- The router honours the `agentId` the student picked while the question belongs to
+  that teacher's subjects. When the question clearly belongs to another subject it
+  routes to that subject's teacher and sets `meta.teacherNote`, so the answer is
+  never delivered in the wrong persona.
+- Access has two levels. Picking a teacher or subject that is not allocated is a
+  `403`. A free-form question outside the allocation is answered with
+  `meta.access.outOfScope`, because refusing a one-off question breaks the tutor
+  without protecting anything.
+- Guided answers (the weak-topic depth) keep the key formula, so maths still
+  reaches KaTeX; a Socratic scaffold that hides the formula leaves students with
+  plain `^` text.

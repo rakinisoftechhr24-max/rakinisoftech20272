@@ -278,6 +278,10 @@ for (const [id, question] of Object.entries(SAMPLES)) {
   check(`detects ${id} from its script`, picked.language === id, JSON.stringify(picked));
 }
 check("romanised Marathi is recognised", pickLanguage("kay re bhai, samjau ka?").language === "mr", JSON.stringify(pickLanguage("kay re bhai, samjau ka?")));
+const hindiImperative = "द्विघात समीकरण 2x^2 - 7x + 3 = 0 को हल करो";
+check("Hindi imperatives are not read as Marathi", pickLanguage(hindiImperative).language === "hi", JSON.stringify(pickLanguage(hindiImperative)));
+const marathiImperative = "हे समीकरण सोडवा आणि विवेचक सांगा";
+check("Marathi imperatives stay Marathi", pickLanguage(marathiImperative).language === "mr", JSON.stringify(pickLanguage(marathiImperative)));
 check("mixed Marathi and English is flagged", pickLanguage("Quadratic equation म्हणजे काय? Example सह सांगा.").mixed === true);
 check("explicit request beats detection", resolveLanguage({ question: SAMPLES.ta, explicit: "hi" }).response === "hi");
 check("saved preference beats the question", resolveLanguage({ question: SAMPLES.te, preferred: "bn" }).response === "bn");

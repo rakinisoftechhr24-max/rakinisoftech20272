@@ -22,6 +22,10 @@ const CAPABILITIES = {
   "ai.audit.read": ["admin"],
   "ai.privacy.export": ROLES,
   "ai.privacy.delete": ROLES,
+  "ai.access.read": ROLES,
+  "ai.access.write": ROLES,
+  "ai.admin.providers": ["admin"],
+  "ai.admin.allocations": ["admin"],
 };
 
 export function capabilitiesFor(role) {
@@ -39,11 +43,13 @@ export function can(identity, capability) {
 
 export function requireCapability(identity, capability) {
   if (can(identity, capability)) return;
-  const error = new Error(capability.startsWith("ai.teacher") || capability === "ai.reports.class"
-    ? "Only teachers can use this tool."
-    : capability === "ai.audit.read"
-      ? "Only administrators can read the audit log."
-      : "You do not have permission to do that.");
+  const error = new Error(capability.startsWith("ai.admin")
+    ? "Only an administrator can change this."
+    : capability.startsWith("ai.teacher") || capability === "ai.reports.class"
+      ? "Only teachers can use this tool."
+      : capability === "ai.audit.read"
+        ? "Only administrators can read the audit log."
+        : "You do not have permission to do that.");
   error.statusCode = 403;
   throw error;
 }

@@ -4,8 +4,11 @@ import { AGENTS_BY_ID, agentsForSubject } from "./agents.js";
 // mentioned: the threshold keeps a passing reference from changing the answer.
 const SECONDARY_RATIO = 0.55;
 
-export function routeAgents(classification) {
-  const primary = agentsForSubject(classification.subject)[0]
+export function routeAgents(classification, preferred = null) {
+  // A student who picked a teacher gets that teacher, not the default one for the
+  // subject: the choice is theirs and the prompt follows it.
+  const primary = (preferred && AGENTS_BY_ID.get(preferred))
+    || agentsForSubject(classification.subject)[0]
     || AGENTS_BY_ID.get(classification.agent)
     || AGENTS_BY_ID.get("general");
 

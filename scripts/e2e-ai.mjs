@@ -44,7 +44,8 @@ async function chat(question, extra = {}) {
 async function apiSuite() {
   console.log("\n== service ==");
   const status = await api("/status");
-  check("status reports 12 teacher agents", status.payload.agents === 12, JSON.stringify(status.payload.agents));
+  const catalogue = await api("/agents");
+  check("status reports every teacher agent", status.payload.agents === (catalogue.payload.allAgents || []).length && status.payload.agents >= 12, `${status.payload.agents} vs ${catalogue.payload.allAgents?.length}`);
   check("status lists every subject", status.payload.subjects === 12, String(status.payload.subjects));
   check("symbolic verifier is available", status.payload.math?.available === true, JSON.stringify(status.payload.math));
   check("offline mode is explicit", status.payload.configured === false || status.payload.configured === true);
@@ -268,6 +269,76 @@ async function phase2Suite() {
   check("speech endpoint answers predictably without audio", speech.status === 400 || speech.status === 503, String(speech.status));
 }
 
+async function accessSuite() {
+  console.log("\n== subjects, teachers and access ==");
+  const admin = { "x-rakini-role": "admin", "x-rakini-user": "ai-test-admin" };
+  const student = { "x-rakini-role": "student", "x-rakini-user": "ai-test-access" };
+  const asStudent = (path, options = {}) => api(path, { ...options, headers: { ...student, ...(options.headers || {}) } });
+
+  await api("/admin/allocations/ai-test-access", { method: "DELETE", headers: admin });
+
+  const initial = await asStudent("/access");
+  check("an unallocated student is independent", initial.payload.access?.mode === "independent", JSON.stringify(initial.payload.access?.mode));
+
+  const chosen = await asStudent("/access", { method: "PUT", body: JSON.stringify({ subjects: ["mathematics"], teachers: ["mathematics-coach"], note: "test" }) });
+  check("an independent student saves their subjects", chosen.status === 200 && chosen.payload.access?.subjects?.includes("mathematics"), JSON.stringify(chosen.payload.access?.subjects));
+  check("the catalogue narrows to the chosen subjects", (chosen.payload.subjects || []).every((subject) => subject.id === "mathematics"), JSON.stringify((chosen.payload.subjects || []).map((subject) => subject.id)));
+
+  const picked = await chatWith(student, "Solve 2x^2 - 7x + 3 = 0", { agentId: "mathematics-coach" });
+  check("the chosen teacher answers the question", picked.meta?.teacher?.id === "mathematics-coach" || (picked.meta?.agents || []).some((agent) => agent.id === "mathematics-coach"), JSON.stringify(picked.meta?.teacher?.id));
+
+  const refused = await api("/chat", { method: "POST", headers: student, body: JSON.stringify({ question: "Explain Ohm's law", agentId: "physics", stream: false }) });
+  check("a teacher outside the choice is refused", refused.status === 403 && /teacher|allowed|subject/i.test(refused.payload.error || ""), `${refused.status} ${refused.payload.error}`);
+
+  const rerouted = await chatWith(student, "Explain the difference between mitosis and meiosis", { agentId: "mathematics-coach" });
+  check("a question in another subject reaches that subject's teacher", rerouted.meta?.teacher?.id === "biology" && Boolean(rerouted.meta?.teacherNote), JSON.stringify(rerouted.meta?.teacher?.id));
+
+  const stray = await chatWith(student, "What is a hash table?");
+  check("a free-form question outside the list is answered and flagged", stray.meta?.access?.outOfScope === true, JSON.stringify(stray.meta?.access));
+
+  const allocated = await api("/admin/allocations/ai-test-access", {
+    method: "PUT",
+    headers: admin,
+    body: JSON.stringify({ subjects: ["mathematics", "physics"], teachers: [], note: "grade 10 core" }),
+  });
+  check("an administrator allocates subjects", allocated.status === 200 && allocated.payload.subjects?.length === 2, JSON.stringify(allocated.payload.subjects));
+  const managed = await asStudent("/access");
+  check("the student is now college-managed", managed.payload.access?.mode === "college" && managed.payload.access?.editable === false, JSON.stringify(managed.payload.access?.mode));
+  check("the college name is carried back", managed.payload.access?.assignedBy === "ai-test-admin", JSON.stringify(managed.payload.access?.assignedBy));
+  const blockedWrite = await asStudent("/access", { method: "PUT", body: JSON.stringify({ subjects: ["biology"] }) });
+  check("a managed student cannot change their own subjects", blockedWrite.status === 403, String(blockedWrite.status));
+  const listed = await api("/admin/allocations", { headers: admin });
+  check("the allocation is listed for administrators", (listed.payload.allocations || []).some((entry) => entry.userId === "ai-test-access"));
+
+  const cleared = await api("/admin/allocations/ai-test-access", { method: "DELETE", headers: admin });
+  const released = await asStudent("/access");
+  check("removing the allocation makes the student independent again", cleared.status === 200 && released.payload.access?.mode === "independent", JSON.stringify(released.payload.access?.mode));
+
+  const voices = await asStudent("/voices");
+  check("voice providers and coverage are reported", Array.isArray(voices.payload.providers) && voices.payload.disclosure?.includes("synthetic"), JSON.stringify(voices.payload.providers?.map((entry) => entry.id)));
+  const spoken = await asStudent("/tts", { method: "POST", body: JSON.stringify({ text: "x = (−b ± √D) / 2a", language: "en", agentId: "mathematics" }) });
+  check("speech is generated or honestly refused", spoken.status === 200 ? Boolean(spoken.payload.audio) && spoken.payload.synthetic === true : spoken.status === 503, `${spoken.status} ${spoken.payload.voice || spoken.payload.error}`);
+
+  const providers = await api("/admin/providers", { headers: admin });
+  check("the provider table lists every protocol", (providers.payload.providers || []).length >= 8, String(providers.payload.providers?.length));
+  check("the saved key is masked", !providers.payload.savedKey || providers.payload.savedKey.includes("•"), JSON.stringify(providers.payload.savedKey));
+  const studentProviders = await asStudent("/admin/providers");
+  check("students cannot read the provider settings", studentProviders.status === 403, String(studentProviders.status));
+
+  await asStudent("/access", { method: "PUT", body: JSON.stringify({ subjects: ["mathematics", "physics"], teachers: [] }) });
+}
+
+async function chatWith(headers, question, extra = {}) {
+  const response = await fetch(`${API}/api/ai/chat`, {
+    method: "POST",
+    headers: { ...identity, ...headers },
+    body: JSON.stringify({ question, stream: false, ...extra }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (response.status !== 200) throw new Error(`chat failed (${response.status}): ${payload.error}`);
+  return payload;
+}
+
 async function uiSuite() {
   console.log("\n== multilingual teaching ==");
   const languages = await api("/languages");
@@ -330,10 +401,23 @@ async function uiSuite() {
   try {
     await page.goto(`${WEB}/?app=student`, { waitUntil: "networkidle" });
     await page.locator(".sidebar button", { hasText: "AI Tutor" }).first().click();
-    await page.locator(".ai-header h1").waitFor({ timeout: 15000 });
-    check("workspace opens", (await page.locator(".ai-header h1").innerText()) === "AI Teacher");
-    await page.waitForFunction(() => document.querySelectorAll(".ai-agent").length === 12, null, { timeout: 15000 }).catch(() => {});
-    check("all twelve agents are listed", (await page.locator(".ai-agent").count()) === 12);
+    await page.locator(".ai-topbar-title h1").waitFor({ timeout: 15000 });
+    check("workspace opens on the teacher picker", (await page.locator(".ai-topbar-title h1").innerText()) === "Your AI teachers");
+
+    await page.locator(".ai-subject-chips button").first().waitFor({ timeout: 15000 });
+    check("subject chips list the student's subjects", (await page.locator(".ai-subject-chips button").count()) >= 2, String(await page.locator(".ai-subject-chips button").count()));
+    const teacherCards = await page.locator(".ai-teacher-card").count();
+    check("the chosen subject lists its teachers", teacherCards >= 2, String(teacherCards));
+    check("each teacher card says whether it can speak", (await page.locator(".ai-teacher-card").first().innerText()).length > 20);
+    await page.locator(".ai-teacher-card").nth(1).click();
+    await page.waitForTimeout(600);
+    check("picking a teacher moves the stage", /teacher|coach/i.test(await page.locator(".ai-stage-head").innerText()), (await page.locator(".ai-stage-head").innerText()).slice(0, 60));
+    await page.locator(".ai-teacher-card").first().click();
+    await page.waitForTimeout(400);
+    // Pin the answer language: the demo profile persists a choice, and these
+    // checks read English text.
+    await page.locator(".ai-lang-select").selectOption("en");
+    await page.waitForTimeout(400);
 
     await page.locator(".ai-suggestions button").first().click();
     await page.locator(".ai-message-assistant .ai-rich").first().waitFor({ timeout: 20000 });
@@ -341,6 +425,7 @@ async function uiSuite() {
     const answer = await page.locator(".ai-message-assistant .ai-rich").last().innerText();
     check("answer renders in the thread", answer.length > 200, String(answer.length));
     check("mathematics renders through KaTeX", (await page.locator(".ai-message-assistant .katex").count()) > 0);
+    check("emphasis is formatted rather than printed raw", !answer.includes("_Answered") && !answer.includes("**"), answer.slice(-80));
 
     await page.locator(".ai-tabs button", { hasText: "Insight" }).click();
     const insight = await page.locator(".ai-kv").first().innerText();
@@ -353,6 +438,7 @@ async function uiSuite() {
     await page.locator(".ai-diagram svg").last().waitFor({ timeout: 25000 }).catch(() => {});
     check("a plot is drawn in the thread", (await page.locator(".ai-diagram svg").count()) > 0);
     check("students do not see the teacher studio", (await page.locator(".ai-view-switch button", { hasText: "Teacher studio" }).count()) === 0);
+    check("students can read an answer aloud", (await page.locator(".ai-message-assistant .ai-speak").count()) > 0);
 
     await page.locator(".ai-tabs button", { hasText: "Profile" }).click();
     await page.locator(".ai-profile").waitFor({ timeout: 10000 });
@@ -362,11 +448,19 @@ async function uiSuite() {
     check("learning profile saves", (await page.locator(".ai-profile label", { hasText: "Age" }).locator("input").inputValue()) === "15");
 
     await page.locator(".ai-tabs button", { hasText: "Documents" }).click();
+    const docCountBefore = await page.locator(".ai-doc-list li").count();
     await page.locator(".ai-docs .ai-input").fill("Class 10 Biology Notes");
     await page.locator(".ai-docs .ai-textarea").fill("Chapter 1. Photosynthesis happens in the chloroplast. Chlorophyll absorbs light, water is split, and oxygen is released. The Calvin cycle fixes carbon dioxide in the stroma.");
     await page.locator(".ai-button", { hasText: "Add pasted text" }).click();
-    await page.locator(".ai-doc-list li", { hasText: "Class 10 Biology Notes" }).waitFor({ timeout: 15000 });
+    await page.locator(".ai-doc-list li", { hasText: "Class 10 Biology Notes" }).first().waitFor({ timeout: 15000 });
     check("document upload works from the workspace", (await page.locator(".ai-doc-list li").first().innerText()).includes("Class 10 Biology Notes"));
+    await page.locator(".ai-doc-list li").first().locator("button[title='Delete document']").click();
+    await page.waitForFunction(
+      (expected) => document.querySelectorAll(".ai-doc-list li").length === expected,
+      docCountBefore,
+      { timeout: 15000 },
+    ).catch(() => {});
+    check("uploaded document can be deleted again", (await page.locator(".ai-doc-list li").count()) === docCountBefore, `${await page.locator(".ai-doc-list li").count()} vs ${docCountBefore}`);
 
     await page.locator(".ai-tabs button", { hasText: "Practice" }).click();
     await page.locator(".ai-button", { hasText: "New practice set" }).click();
@@ -379,8 +473,9 @@ async function uiSuite() {
     const teacher = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
     await teacher.goto(`${WEB}/?app=teacher`, { waitUntil: "networkidle" });
     await teacher.locator(".sidebar button", { hasText: "AI Teacher" }).first().click();
-    await teacher.locator(".ai-header h1").waitFor({ timeout: 15000 });
-    check("teacher workspace opens from its own nav entry", (await teacher.locator(".ai-header h1").innerText()) === "AI Teacher");
+    await teacher.locator(".ai-topbar-title h1").waitFor({ timeout: 15000 });
+    check("teacher workspace opens from its own nav entry", (await teacher.locator(".ai-topbar-title h1").innerText()) === "Teaching workspace");
+    await teacher.locator(".ai-lang-select").selectOption("en");
     await teacher.locator(".ai-composer textarea").fill("Explain the difference between mitosis and meiosis");
     await teacher.locator(".ai-send").click();
     await teacher.locator(".ai-message-assistant .ai-rich").first().waitFor({ timeout: 20000 });
@@ -515,6 +610,7 @@ async function securitySuite() {
 
 async function main() {
   await apiSuite();
+  await accessSuite();
   await phase2Suite();
   await uiSuite();
   await securitySuite();

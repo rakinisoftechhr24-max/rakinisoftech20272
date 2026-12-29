@@ -288,3 +288,353 @@
 [lang="bn"] :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, strong, em, td, th) {
   font-family: "Noto Sans Bengali", "Nirmala UI", "Vrinda", sans-serif;
 }
+
+/* ---------------------------------------------------------------
+   Redesign: subject rail, teacher cards, one teacher on stage.
+   The tutor is a teaching room, so the type is larger, the spacing
+   is wider and each region is a separate card instead of a panel
+   squeezed next to three others.
+   --------------------------------------------------------------- */
+.ai-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: calc(100vh - 120px);
+  padding-bottom: 8px;
+}
+
+.ai-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 20px 24px;
+  border: 1px solid #e9e8f4;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfaff 100%);
+}
+.ai-topbar-title h1 {
+  margin: 6px 0 6px;
+  font: 800 28px/1.15 "Manrope", sans-serif;
+  letter-spacing: -0.7px;
+  color: var(--ink);
+}
+.ai-topbar-title p { margin: 0; max-width: 62ch; color: #6b6d84; font-size: 14px; line-height: 1.55; }
+.ai-topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ai-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border: 1px solid #e2e0f6;
+  border-radius: 14px;
+  background: #f8f7ff;
+  color: #46426e;
+}
+.ai-banner-lock { border-color: #f0e3c8; background: #fdfaf2; color: #6c5327; }
+.ai-banner strong { display: block; font-size: 13.5px; }
+.ai-banner p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; }
+.ai-banner > div { flex: 1; min-width: 0; }
+
+.ai-subjectbar {
+  padding: 14px 16px;
+  border: 1px solid #e9e8f4;
+  border-radius: 18px;
+  background: #fff;
+}
+.ai-subject-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ai-subject-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 0 auto;
+  padding: 11px 16px;
+  border: 1px solid #e6e5f2;
+  border-radius: 12px;
+  background: #fff;
+  color: #4c4e66;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease, transform .15s ease;
+}
+.ai-subject-chip small {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #f1f0f9;
+  color: #7a7c93;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ai-subject-chip:hover { border-color: #c9c5f0; color: #423d9e; transform: translateY(-1px); }
+.ai-subject-chip-active {
+  border-color: transparent;
+  background: #5b57d1;
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(91, 87, 209, .26);
+}
+.ai-subject-chip-active small { background: rgba(255, 255, 255, .22); color: #fff; }
+.ai-subject-manage { border-style: dashed; color: #6b67c8; }
+
+.ai-teachers { padding: 4px 2px 0; }
+.ai-teachers-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.ai-teachers-head h2 { margin: 0; font: 800 17px/1.2 "Manrope", sans-serif; color: var(--ink); }
+.ai-teachers-head p { margin: 0; color: #83859c; font-size: 12.5px; }
+.ai-teacher-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.ai-teacher-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid #e9e8f4;
+  border-radius: 16px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.ai-teacher-card:hover { border-color: #c9c5f0; box-shadow: 0 10px 24px rgba(63, 60, 122, .08); transform: translateY(-1px); }
+.ai-teacher-card-active { border-color: #b7b2ee; box-shadow: 0 12px 28px rgba(91, 87, 209, .16); background: #fbfaff; }
+.ai-teacher-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: linear-gradient(140deg, #efedff, #e2e0fb);
+  color: #514cc0;
+}
+.ai-teacher-card-active .ai-teacher-avatar { background: linear-gradient(140deg, #5b57d1, #7a76e4); color: #fff; }
+.ai-teacher-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.ai-teacher-copy strong { font-size: 15px; color: #2f3147; }
+.ai-teacher-copy small { color: #75778d; font-size: 12.5px; line-height: 1.45; }
+.ai-teacher-meta { display: flex; gap: 6px; margin-top: 4px; }
+.ai-teacher-meta span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f4f3fb;
+  color: #6c6e86;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.ai-teacher-tick { flex: 0 0 auto; color: #5b57d1; }
+
+.ai-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 368px;
+  gap: 18px;
+  align-items: start;
+}
+.ai-stage {
+  display: flex;
+  flex-direction: column;
+  min-height: 600px;
+  max-height: calc(100vh - 180px);
+  border: 1px solid #e9e8f4;
+  border-radius: 18px;
+  background: #fff;
+  overflow: hidden;
+}
+.ai-stage-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 22px;
+  border-bottom: 1px solid #f1f0f8;
+}
+.ai-stage-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: linear-gradient(140deg, #5b57d1, #817de8);
+  color: #fff;
+}
+.ai-stage-id { flex: 1; min-width: 0; }
+.ai-stage-id h2 { margin: 0 0 3px; font: 800 18px/1.2 "Manrope", sans-serif; color: var(--ink); }
+.ai-stage-id p { margin: 0; color: #7a7c92; font-size: 12.5px; line-height: 1.45; }
+.ai-stage-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-chip-static {
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: #f4f3fb;
+  color: #55578c;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ai-voice-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 22px;
+  border-bottom: 1px solid #f6f5fb;
+  background: #fbfaff;
+  color: #6d6f8a;
+  font-size: 11.5px;
+}
+
+.ai-stage .ai-thread { padding: 24px 26px; gap: 26px; }
+.ai-stage .ai-rich { font-size: 14.5px; line-height: 1.75; color: #34364b; }
+.ai-stage .ai-rich h3 { font-size: 18px; margin: 20px 0 8px; }
+.ai-stage .ai-rich h4 { font-size: 15.5px; }
+.ai-stage .ai-message-head { font-size: 12px; }
+.ai-stage .ai-avatar { width: 26px; height: 26px; font-size: 10px; }
+.ai-avatar-teacher { background: #5b57d1; }
+.ai-stage .ai-question {
+  padding: 13px 17px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 78%;
+}
+.ai-stage .ai-empty-state { max-width: 620px; }
+.ai-stage .ai-empty-state h2 { font-size: 24px; }
+.ai-stage .ai-empty-state p { font-size: 14px; }
+.ai-stage .ai-suggestions button { padding: 10px 14px; font-size: 13px; border-radius: 12px; }
+.ai-stage .ai-composer { padding: 16px 20px; gap: 12px; border-top: 1px solid #f1f0f8; background: #fdfdff; }
+.ai-stage .ai-composer textarea {
+  padding: 13px 15px;
+  border-radius: 14px;
+  font-size: 14px;
+  min-height: 62px;
+}
+.ai-stage .ai-send, .ai-stage .ai-mic { width: 46px; height: 46px; border-radius: 14px; }
+.ai-stage .ai-send { background: #5b57d1; }
+.ai-stage .ai-send:hover:not(:disabled) { background: #4c48c2; }
+
+.ai-context {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100vh - 180px);
+  border: 1px solid #e9e8f4;
+  border-radius: 18px;
+  background: #fff;
+  overflow: hidden;
+}
+.ai-context .ai-tabs { padding: 12px 12px 0; }
+.ai-context .ai-tabs button { padding: 10px 6px; font-size: 12.5px; }
+.ai-context .ai-insight, .ai-context .ai-docs, .ai-context .ai-practice, .ai-context .ai-panel-empty { padding: 18px; }
+.ai-context .ai-kv dt { font-size: 10px; }
+
+.ai-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(28, 30, 48, .42);
+  backdrop-filter: blur(2px);
+}
+.ai-modal-card {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: min(84vh, 760px);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 32px 80px rgba(26, 28, 54, .28);
+  overflow: hidden;
+}
+.ai-modal-card header { display: flex; align-items: flex-start; gap: 16px; padding: 22px 24px 16px; border-bottom: 1px solid #f1f0f8; }
+.ai-modal-card header h2 { margin: 4px 0 6px; font: 800 20px/1.2 "Manrope", sans-serif; color: var(--ink); }
+.ai-modal-card header p { margin: 0; color: #6d6f86; font-size: 13px; line-height: 1.5; }
+.ai-modal-card header > div { flex: 1; }
+.ai-modal-body { display: grid; gap: 10px; padding: 18px 24px; overflow-y: auto; }
+.ai-modal-card footer { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 24px; border-top: 1px solid #f1f0f8; background: #fdfdff; }
+.ai-choose-subject { border: 1px solid #e9e8f4; border-radius: 14px; padding: 12px 14px; background: #fff; }
+.ai-choose-on { border-color: #c2bdf1; background: #fbfaff; }
+.ai-choose-head { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; color: #3a3c52; }
+.ai-choose-head input { width: 16px; height: 16px; accent-color: #5b57d1; }
+.ai-choose-head small { margin-left: auto; color: #8b8da3; font-size: 11.5px; }
+.ai-choose-teachers { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0 26px; }
+.ai-choose-teacher {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid #e6e5f2;
+  border-radius: 999px;
+  background: #fff;
+  color: #55576e;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ai-choose-teacher input { accent-color: #5b57d1; }
+.ai-choose-teacher:has(input:checked) { border-color: #b7b2ee; background: #f1efff; color: #423d9e; }
+
+@media (max-width: 1280px) {
+  .ai-workspace { grid-template-columns: minmax(0, 1fr); }
+  .ai-stage { max-height: none; min-height: 540px; }
+  .ai-context { max-height: 520px; }
+}
+
+@media (max-width: 900px) {
+  .ai-subject-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+  .ai-topbar { padding: 16px 18px; }
+  .ai-topbar-title h1 { font-size: 24px; }
+  .ai-topbar-controls { width: 100%; justify-content: flex-start; }
+  .ai-teacher-cards { grid-template-columns: 1fr; }
+  .ai-stage .ai-thread { padding: 18px 16px; }
+  .ai-stage .ai-question { max-width: 92%; }
+  .ai-modal { padding: 0; }
+  .ai-modal-card { max-height: 100vh; border-radius: 0; }
+}
+
+@media (max-width: 640px) {
+  .ai-page { gap: 12px; }
+  .ai-topbar-title h1 { font-size: 21px; }
+  .ai-subjectbar { padding: 10px; }
+  .ai-subject-chip { padding: 9px 12px; font-size: 12.5px; }
+  .ai-subject-chip small { display: none; }
+  .ai-stage-head { padding: 14px 16px; flex-wrap: wrap; }
+  .ai-stage { min-height: 480px; border-radius: 14px; }
+  .ai-context { border-radius: 14px; }
+  .ai-banner { flex-wrap: wrap; }
+  .ai-voice-note { padding: 8px 16px; font-size: 10.5px; }
+}
+
+/* Subject allocation (administrator). Each subject is a tappable card with its
+   teachers listed underneath, so a long catalogue stays readable. */
+.ai-allocate-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.ai-allocate-subject {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border: 1px solid #e7e4f6;
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+}
+.ai-allocate-subject input { margin-top: 3px; }
+.ai-allocate-subject span { display: grid; gap: 2px; }
+.ai-allocate-subject strong { color: #2f2b58; font-size: 12.5px; }
+.ai-allocate-subject small { color: #8b8da4; font-size: 11px; line-height: 1.4; }
+.ai-allocate-subject.ai-allocate-on { border-color: #b9aef5; background: #f7f5ff; }

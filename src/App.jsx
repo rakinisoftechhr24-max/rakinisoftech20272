@@ -139,7 +139,7 @@ const rolePageInfo = {
     "My Classes": { description: "Your classes, learners, and today's teaching schedule.", stats: [["Classes today", "4"], ["Students", "126"], ["Next class", "09:00"]], features: ["Grade 10 · Section A", "Grade 9 · Section B", "Grade 8 · Section C"], activity: ["Mathematics · Room 204 · 09:00", "Biology · Lab 02 · 10:00", "English Literature · Room 108 · 11:15"] },
     Attendance: { description: "Take attendance and follow up on absences in your classes.", stats: [["Classes to mark", "2"], ["Marked today", "2"], ["Class average", "94%"]], features: ["Grade 10A · Attendance complete", "Grade 9B · Attendance complete", "Grade 8C · Register needs review"], activity: ["2 registers are waiting for attendance", "Last updated · 10:12 AM", "Attendance summary · This week"] },
     "Lesson Planner": { description: "Prepare lessons and keep classroom plans in one place.", stats: [["Lessons this week", "18"], ["Plans ready", "15"], ["Drafts", "3"]], features: ["Create a lesson outline", "Attach course resources", "Review upcoming lessons"], activity: ["Algebra · Grade 10 · Tomorrow", "Cell Biology · Grade 9 · Wednesday", "Writing Workshop · Grade 8 · Thursday"] },
-    "AI Teacher": { description: "The same twelve specialist teachers, from the teaching side of the desk.", stats: [["Teacher agents", "12"], ["Practice items", "22"], ["Maths verifier", "SymPy"]], features: ["Prepare explanations and worked examples for a class", "Generate practice sets and mark them", "Check the sources behind any answer"], activity: ["Ask for a Class 10 explanation of any topic", "Build a practice set and review the marking", "Upload the chapter so answers cite its pages"] },
+    "AI Teacher": { description: "The same sixteen specialist teachers, from the teaching side of the desk.", stats: [["Teacher agents", "16"], ["Practice items", "22"], ["Maths verifier", "SymPy"]], features: ["Prepare explanations and worked examples for a class", "Generate practice sets and mark them", "Check the sources behind any answer"], activity: ["Ask for a Class 10 explanation of any topic", "Build a practice set and review the marking", "Upload the chapter so answers cite its pages"] },
     Assignments: { description: "Create class assignments and review submitted work.", stats: [["Open assignments", "8"], ["To review", "18"], ["Reviewed this week", "42"]], features: ["Create and share an assignment", "Review learner submissions", "Track due dates and completion"], activity: ["Algebra practice · 12 submissions", "Reading response · 6 submissions", "Science journal · Due Friday"] },
     "Question Papers": { description: "Organize question papers and assessment resources.", stats: [["Draft papers", "3"], ["Ready to review", "2"], ["Published", "6"]], features: ["Build a question paper", "Review question sets", "Organize by class and subject"], activity: ["Mathematics · Grade 10 · Draft", "Biology · Grade 9 · Awaiting review", "English · Grade 8 · Published"] },
     "Smart Classroom": { description: "Bring lesson materials and classroom sessions together.", stats: [["Sessions today", "4"], ["Resources shared", "12"], ["Classes connected", "3"]], features: ["Share resources with a class", "Start a classroom session", "Keep lesson materials together"], activity: ["Mathematics · Grade 10A · 09:00", "Biology · Grade 9B · 10:00", "English · Grade 8C · 11:15"] },
@@ -147,7 +147,7 @@ const rolePageInfo = {
   },
   Student: {
     "My Courses": { description: "Your current courses and learning progress.", stats: [["Enrolled courses", "6"], ["Lessons complete", "24"], ["Overall progress", "78%"]], features: ["Mathematics · Grade 10", "Foundations of Biology · Grade 10", "English Literature · Grade 10"], activity: ["Algebra · 8 of 10 lessons complete", "Cell Biology · 5 of 8 lessons complete", "Poetry & Prose · 6 of 8 lessons complete"] },
-    "AI Tutor": { description: "Twelve specialist teachers, one conversation, every answer checked.", stats: [["Teacher agents", "12"], ["Verified notes", "24"], ["Maths verifier", "SymPy"]], features: ["Ask any subject in plain language", "See the working, the sources and the checks", "Practise with marked questions"], activity: ["Ask a question and the right teacher answers", "Upload a chapter to get page-cited answers", "Practise sets mark themselves and track weak topics"] },
+    "AI Tutor": { description: "Sixteen specialist teachers, one conversation, every answer checked.", stats: [["Teacher agents", "16"], ["Verified notes", "68"], ["Maths verifier", "SymPy"]], features: ["Ask any subject in plain language", "See the working, the sources and the checks", "Practise with marked questions"], activity: ["Ask a question and the right teacher answers", "Upload a chapter to get page-cited answers", "Practise sets mark themselves and track weak topics"] },
     "Digital Books": { description: "Your digital reading list and course resources.", stats: [["Books available", "12"], ["Recently opened", "3"], ["Saved notes", "8"]], features: ["Browse assigned course books", "Return to recently opened resources", "Keep notes alongside your reading"], activity: ["Mathematics · Algebra Foundations", "Biology · Living Systems", "English · Stories and Poems"] },
     "Smart Classroom": { description: "Join your classes and find the resources shared by teachers.", stats: [["Classes today", "3"], ["Next class", "09:00"], ["Shared resources", "12"]], features: ["See your class schedule", "Open teacher-shared resources", "Keep classroom learning in one place"], activity: ["Mathematics · Room 204 · 09:00", "Biology · Lab 02 · 10:00", "English Literature · Room 108 · 11:15"] },
     Assignments: { description: "Keep track of work to complete and submit.", stats: [["Due soon", "2"], ["Submitted", "8"], ["Reviewed", "6"]], features: ["Check assignment instructions", "Keep an eye on due dates", "Review teacher feedback"], activity: ["Algebra practice · Due tomorrow", "Reading response · Due Friday", "Science journal · Submitted"] },
@@ -252,8 +252,8 @@ const moduleInfo = {
     title: "AI Teacher",
     description: "One AI teacher that becomes the right subject specialist for every question.",
     icon: Sparkles,
-    stats: [["Teacher agents", "12"], ["Subjects", "12"], ["Practice items", "22"]],
-    features: ["Subject routing across 12 specialist teachers", "Answers checked by tools and cited sources", "Practice sets, progress and weak-topic tracking"],
+    stats: [["Teacher agents", "16"], ["Subjects", "12"], ["Practice items", "22"]],
+    features: ["Subject routing across 16 specialist teachers", "Answers checked by tools and cited sources", "Practice sets, progress and weak-topic tracking"],
     activity: ["Mathematics · step-by-step derivation verified by SymPy", "Physics · Ohm's law with units checked", "Biology · photosynthesis explained at Class 10 level"],
   },
   Fees: {
@@ -1008,7 +1008,7 @@ function TeacherDashboard({ date, teacher, students, onNavigate }) {
           <button className="portal-task" onClick={() => onNavigate("Lesson Planner")}><span className="portal-task-icon task-orange"><CalendarDays size={16} /></span><span><strong>Prepare next lesson</strong><small>Algebra · Grade 10 · Tomorrow</small></span><ChevronRight size={15} /></button>
         </section>
       </div>
-      <button className="portal-ai-banner" onClick={() => onNavigate("AI Teacher")}><span className="portal-ai-icon"><Sparkles size={18} /></span><span><strong>Meet your AI teaching team</strong><small>Twelve specialist teachers for explanations, worked examples and marked practice.</small></span><ArrowRight size={17} /></button>
+      <button className="portal-ai-banner" onClick={() => onNavigate("AI Teacher")}><span className="portal-ai-icon"><Sparkles size={18} /></span><span><strong>Meet your AI teaching team</strong><small>Sixteen specialist teachers for explanations, worked examples and marked practice.</small></span><ArrowRight size={17} /></button>
     </div>
   );
 }
@@ -1944,6 +1944,7 @@ export default function App() {
                 role={activeRole}
                 teacher={currentTeacher}
                 student={currentStudent}
+                students={students}
                 auth={auth}
                 onToast={setToast}
               />

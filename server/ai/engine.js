@@ -1,4 +1,4 @@
-import { classify } from "./classifier.js";
+import { classify, classifyWithinSubject } from "./classifier.js";
 import { routeAgents, agentPrompt, agentSummary } from "./router.js";
 import { knowledgeFor } from "./knowledge.js";
 import { searchDocuments } from "./rag.js";
@@ -8,7 +8,7 @@ import { verifyCode } from "./tools/code.js";
 import { buildDiagram } from "./diagrams.js";
 import { verifyResponse } from "./verify.js";
 import { chatComplete, streamChat, ProviderError } from "./providers.js";
-import { llmConfigured } from "./config.js";
+import { configuredSync } from "./model/index.js";
 import { MODES, LANGUAGES, SUBJECTS } from "./taxonomy.js";
 import { quizItems } from "./quizBank.js";
 import { read } from "./store.js";
@@ -108,15 +108,19 @@ async function recentAttempts(identity) {
     .slice(-60));
 }
 
-export async function planAnswer({ question, identity, mode = "step-by-step", language, profile }) {
+export async function planAnswer({ question, identity, mode = "step-by-step", language, profile, teacher = null }) {
   // The answer language is decided once, here: an explicit request in the message
   // beats the student's saved preference, which beats the language of the question.
   const lang = resolveLanguage({ question, explicit: language, preferred: profile?.preferredLanguage });
-  let classification = classify(question, { level: profile?.level, language: lang.response });
+  // A chosen teacher fixes the subject; the classifier only picks the topic inside it.
+  const teacherSubject = teacher?.subjects?.[0] || null;
+  let classification = teacherSubject
+    ? classifyWithinSubject(question, teacherSubject, { level: profile?.level, language: lang.response })
+    : classify(question, { level: profile?.level, language: lang.response });
   // The keyword classifier reads English. When it cannot place a question, the term
   // bank gives the subject its vocabulary in the student's own language, so a Telugu
   // question about the periodic table still reaches the chemistry teacher.
-  if (classification.subject === "general" || classification.confidence < 0.55) {
+  if (!teacherSubject && (classification.subject === "general" || classification.confidence < 0.55)) {
     const hint = subjectFromTerms(question);
     const subject = hint && hint.subject !== classification.subject
       ? SUBJECTS.find((entry) => entry.id === hint.subject)
@@ -135,7 +139,7 @@ export async function planAnswer({ question, identity, mode = "step-by-step", la
       };
     }
   }
-  const routing = routeAgents(classification);
+  const routing = routeAgents(classification, teacher?.id || null);
   const knowledge = knowledgeFor(classification.subject, classification.topic);
   const sources = await searchDocuments(identity, question, { limit: 4 });
   const mathRequest = extractMathRequest(question, classification.intent, classification);
@@ -173,6 +177,10 @@ export async function planAnswer({ question, identity, mode = "step-by-step", la
     language: lang.response,
     languageInfo: lang,
     confidence: classification.confidence,
+    teacher: routing.primary
+      ? { id: routing.primary.id, name: routing.primary.name, tagline: routing.primary.tagline }
+      : null,
+    requestedTeacher: teacher?.id || null,
   };
 }
 
@@ -255,6 +263,8 @@ function knowledgeBody(plan, mode) {
     if (knowledge.definitions?.length) {
       lines.push("**Definitions**", ...knowledge.definitions.map((definition) => `- ${definition}`), "");
     }
+    const [formula] = knowledge.formulas || [];
+    if (formula) lines.push(`**Key formula:** $${formula.latex}$${formula.note ? ` — ${formula.note}` : ""}`, "");
     const [first, second] = knowledge.steps || [];
     if (first) {
       lines.push("**Start here**", `1. ${first}`, "");
@@ -344,7 +354,7 @@ function scaffoldBody(plan, mode) {
   lines.push(
     "**What would unlock a full explanation**",
     "- Upload the relevant chapter or notes and ask again: I answer from them with page citations.",
-    "- Or connect a language model (set `AI_PROVIDER` and `AI_API_KEY`) so the teacher agents can write a full explanation that still cites this reference material.",
+    "- Or connect a language model in AI Teacher → Model settings (or set `AI_PROVIDER` and `AI_API_KEY`) so the teacher agents can write a full explanation that still cites this reference material.",
     "",
   );
 
@@ -472,10 +482,10 @@ function buildMessages(plan, profile) {
 
 function finalNote(plan, verification) {
   if (plan.language && plan.language !== "en") {
-    return notesIn(plan.language, { noModel: !llmConfigured(), unverified: !verification.verified });
+    return notesIn(plan.language, { noModel: !configuredSync(), unverified: !verification.verified });
   }
   const notes = [];
-  if (!llmConfigured()) {
+  if (!configuredSync()) {
     notes.push("_Answered from Rakini's verified teaching notes and symbolic tools. No language model is configured, so breadth is limited to those notes and your uploaded documents._");
   }
   if (!verification.verified) {
@@ -484,7 +494,7 @@ function finalNote(plan, verification) {
   return notes.join("\n");
 }
 
-export function answerMeta(plan, verification) {
+export function answerMeta(plan, verification, used = null) {
   return {
     subject: plan.classification.subject,
     subjectName: plan.classification.subjectName,
@@ -499,6 +509,9 @@ export function answerMeta(plan, verification) {
     confidence: verification.confidence,
     verified: verification.verified,
     agents: agentSummary(plan.agents),
+    teacher: plan.teacher
+      ? { ...plan.teacher, requested: plan.requestedTeacher, honour: plan.requestedTeacher ? plan.requestedTeacher === plan.teacher.id : null }
+      : null,
     adaptation: adaptationSummary(plan.adaptation),
     diagram: plan.diagram?.ok ? { kind: plan.diagram.kind, svg: plan.diagram.svg, meta: plan.diagram.meta } : null,
     units: plan.unitCheck?.ok
@@ -522,18 +535,22 @@ export function answerMeta(plan, verification) {
     math: plan.mathResult?.ok
       ? { operation: plan.mathRequest.operation, expression: plan.mathRequest.expression, result: plan.mathResult.result, latex: plan.mathResult.latex }
       : null,
-    provider: llmConfigured() ? "language-model" : "verified-notes",
+    provider: configuredSync() ? "language-model" : "verified-notes",
+    model: used?.model || null,
+    providerId: used?.id || null,
+    providerLabel: used?.label || null,
   };
 }
 
-export async function* streamAnswer({ question, identity, mode, language, profile }) {
-  const plan = await planAnswer({ question, identity, mode, language, profile });
+export async function* streamAnswer({ question, identity, mode, language, profile, teacher }) {
+  const plan = await planAnswer({ question, identity, mode, language, profile, teacher });
 
-  if (llmConfigured()) {
+  if (configuredSync()) {
     const messages = buildMessages(plan, profile);
     let emitted = "";
+    let used = null;
     try {
-      for await (const delta of streamChat(messages)) {
+      for await (const delta of streamChat(messages, { onProvider: (config) => { used = config; } })) {
         emitted += delta;
         yield { type: "token", value: delta };
       }
@@ -543,14 +560,17 @@ export async function* streamAnswer({ question, identity, mode, language, profil
         yield { type: "token", value: `\n\n${note}` };
         emitted += `\n\n${note}`;
       }
-      yield { type: "done", answer: emitted, meta: answerMeta(plan, verification) };
+      yield { type: "done", answer: emitted, meta: answerMeta(plan, verification, used) };
       return;
     } catch (error) {
       if (!(error instanceof ProviderError)) throw error;
       const fallback = `${composeOffline(plan)}\n\n_The configured model could not be reached (${error.message}), so this answer comes from the verified notes instead._`;
       yield { type: "token", value: fallback };
       const verification = verifyResponse({ answer: fallback, plan });
-      yield { type: "done", answer: fallback, meta: answerMeta(plan, verification) };
+      const meta = answerMeta(plan, verification);
+      meta.provider = "verified-notes";
+      meta.fallbackReason = error.message;
+      yield { type: "done", answer: fallback, meta };
       return;
     }
   }
@@ -569,10 +589,10 @@ export async function* streamAnswer({ question, identity, mode, language, profil
   yield { type: "done", answer: text, meta: answerMeta(plan, verification) };
 }
 
-export async function answerOnce({ question, identity, mode, language, profile }) {
+export async function answerOnce({ question, identity, mode, language, profile, teacher }) {
   let answer = "";
   let meta = null;
-  for await (const event of streamAnswer({ question, identity, mode, language, profile })) {
+  for await (const event of streamAnswer({ question, identity, mode, language, profile, teacher })) {
     if (event.type === "token") answer += event.value;
     if (event.type === "done") meta = event.meta;
   }

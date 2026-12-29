@@ -1,5 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { aiConfig, providerSummary, llmConfigured } from "./ai/config.js";
+import { loadSettings, providerDirectory, probeProvider, saveSettings, synthesise, speechProviderStatus, voiceCoverage, voiceFor, warmCache } from "./ai/model/index.js";
+import {
+  accessFor,
+  setAllocation,
+  allTeachers,
+  assertSubjectAllowed,
+  assertTeacherAllowed,
+  clearAllocation,
+  listAllocations,
+  saveIndependentChoices,
+  seedIfEmpty,
+  subjectCatalog,
+  visibleCatalog,
+} from "./ai/access.js";
 import { agentCatalog } from "./ai/agents.js";
 import { LEVELS, LANGUAGES, MODES, SUBJECTS } from "./ai/taxonomy.js";
 import { classify } from "./ai/classifier.js";
@@ -70,7 +84,12 @@ function route(handler) {
       const payload = await handler(identity, req);
       return res.json(payload);
     } catch (error) {
-      return res.status(error.statusCode || 500).json({ error: error.message || "The AI request failed." });
+      const payload = { error: error.message || "The AI request failed." };
+      if (error.code) payload.code = error.code;
+      if (error.fallback) payload.fallback = error.fallback;
+      if (error.attempts) payload.attempts = error.attempts;
+      if (error.details) payload.details = error.details;
+      return res.status(error.statusCode || 500).json(payload);
     }
   };
 }
@@ -167,11 +186,14 @@ function gradingPayload(attempt) {
 }
 
 export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
+  // Seeding is idempotent: it only writes when no allocation table exists yet.
+  mutate((data) => seedIfEmpty(data)).catch(() => {});
+  warmCache().catch(() => {});
   // Registered before the identity middleware: probes must answer without a session.
   app.get("/api/ai/health", async (_req, res) => {
     res.json({
       ok: true,
-      provider: llmConfigured() ? "configured" : "offline-notes",
+      provider: await llmConfigured() ? "configured" : "offline-notes",
       math: (await mathCapabilities()).available ? "sympy" : "unavailable",
     });
   });
@@ -183,9 +205,15 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
 
   app.get("/api/ai/status", route(async (identity) => {
     const math = await mathCapabilities();
-    const [documents, profile] = await Promise.all([documentCount(identity), loadProfile(identity)]);
+    const [documents, profile, provider, access] = await Promise.all([
+      documentCount(identity),
+      loadProfile(identity),
+      providerSummary(),
+      accessFor(identity, await loadProfile(identity)),
+    ]);
     return {
-      ...providerSummary(),
+      ...provider,
+      access,
       storage: storeBackend(),
       agents: agentCatalog().length,
       subjects: SUBJECTS.length,
@@ -224,14 +252,71 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
     return { detected: picked.language, ...picked };
   }));
 
-  app.get("/api/ai/agents", route(async () => ({
-    agents: agentCatalog(),
-    teachingLanguages: LANGS.map(({ id, label, native }) => ({ id, label, native })),
-    subjects: SUBJECTS.map(({ id, name, agent, topics }) => ({ id, name, agent, topics: topics.map(({ id: topicId, name: topicName }) => ({ id: topicId, name: topicName })) })),
-    modes: MODES,
-    levels: LEVELS,
-    languages: LANGUAGES,
-  })));
+  // The menu a student is allowed to see: their subjects, the teachers for each,
+  // and whether they may change that list themselves.
+  app.get("/api/ai/agents", route(async (identity) => {
+    const profile = await loadProfile(identity);
+    const access = await accessFor(identity, profile);
+    const subjects = visibleCatalog(access);
+    const visibleIds = new Set(subjects.flatMap((subject) => subject.teachers.map((teacher) => teacher.id)));
+    return {
+      agents: agentCatalog().filter((agent) => visibleIds.has(agent.id)),
+      allAgents: agentCatalog(),
+      teachers: allTeachers().filter((teacher) => visibleIds.has(teacher.id)),
+      teachingLanguages: LANGS.map(({ id, label, native }) => ({ id, label, native })),
+      subjects,
+      modes: MODES,
+      levels: LEVELS,
+      languages: LANGUAGES,
+      access,
+    };
+  }));
+
+  app.get("/api/ai/access", route(async (identity) => {
+    guard(identity, "ai.access.read");
+    const profile = await loadProfile(identity);
+    const access = await accessFor(identity, profile);
+    return {
+      access,
+      subjects: visibleCatalog(access),
+      catalog: identity.role === "student" ? undefined : subjectCatalog(),
+    };
+  }));
+
+  // Independent students curate their own subjects and teachers. College-managed
+  // students are refused here, because that decision belongs to their college.
+  app.put("/api/ai/access", route(async (identity, req) => {
+    guard(identity, "ai.access.write");
+    const profile = await loadProfile(identity);
+    const access = await accessFor(identity, profile);
+    const choices = await saveIndependentChoices(identity, req.body || {});
+    const saved = await saveProfile(identity, choices);
+    const refreshed = await accessFor(identity, saved);
+    await recordAudit(identity, "subjects_chosen", choices.subjects.join(", "), { teachers: choices.teachers.join(",") });
+    return {
+      profile: saved,
+      access: refreshed,
+      subjects: visibleCatalog(refreshed),
+      previousMode: access.mode,
+    };
+  }));
+
+  app.get("/api/ai/voices", route(async (identity) => {
+    guard(identity, "ai.voice");
+    const profile = await loadProfile(identity);
+    const language = String(profile?.voiceLanguage || profile?.preferredLanguage || "en").toLowerCase();
+    return {
+      providers: speechProviderStatus(),
+      coverage: voiceCoverage(),
+      teachers: agentCatalog().map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        profile: voiceFor("edge", language, agent.id) || null,
+      })),
+      languages: LANGS.map(({ id, label, native, locale }) => ({ id, label, native, locale })),
+      disclosure: "Every voice in Rakini AI is generated by a speech model (synthetic). It is never a recording of a real human teacher.",
+    };
+  }));
 
   app.post("/api/ai/classify", route(async (_identity, req) => {
     const question = String(req.body?.question || "").slice(0, aiConfig.maxQuestionChars);
@@ -242,6 +327,19 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
     }
     return { plan: classify(question, { level: req.body?.level, language: req.body?.language }) };
   }));
+
+// Access travels with the answer so the UI can explain itself: which list applied,
+// and whether a free-form question landed outside it. A student who picks a
+// subject outright is refused earlier; a one-off question is answered and flagged,
+// because refusing "what is a hash table" helps nobody.
+function routedNote(picked, meta) {
+  return `${picked.name} was selected, but this question is ${meta?.subjectName || "another subject"}, so ${meta?.teacher?.name || meta?.subjectName || "another teacher"} answered it.`;
+}
+
+function accessMeta(access, meta, teacher) {
+  const outOfScope = !teacher && Boolean(meta?.subject) && meta.subject !== "general" && !access.subjects.includes(meta.subject);
+  return { mode: access.mode, subjects: access.subjects, outOfScope, outsideSubject: outOfScope ? meta.subjectName || meta.subject : "" };
+}
 
   app.post("/api/ai/chat", async (req, res) => {
     let identity;
@@ -262,9 +360,40 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
     const mode = MODES.some((entry) => entry.id === req.body?.mode) ? req.body.mode : "step-by-step";
     const profile = await loadProfile(identity);
 
+    // Permission is decided here, per request. A student may only reach a teacher
+    // their college allocated (or, if independent, one they chose themselves).
+    let access;
+    let teacher = null;
+    let picked = null;
+    try {
+      access = await accessFor(identity, profile);
+      picked = assertTeacherAllowed(access, req.body?.agentId);
+      if (!picked && req.body?.subject) assertSubjectAllowed(access, req.body.subject);
+    } catch (error) {
+      return res.status(error.statusCode || 403).json({
+        error: error.message,
+        code: error.code || "access_denied",
+        details: error.details || null,
+      });
+    }
+    // A picked teacher keeps the answer when the question is theirs or is general;
+    // when the student asks another subject, the router sends it to that subject's
+    // teacher instead of forcing the wrong persona onto the answer.
+    teacher = picked;
+    if (picked) {
+      const plan = classify(question, { level: profile?.level, language: req.body?.language });
+      const covers = (picked.subjects || []).includes(plan.subject);
+      if (plan.subject && plan.subject !== "general" && !covers) teacher = null;
+    }
+    const provider = await providerSummary();
+
     if (req.body?.stream === false) {
       try {
-        const { answer, meta } = await answerOnce({ question, identity, mode, language: req.body?.language, profile });
+        const { answer, meta } = await answerOnce({ question, identity, mode, language: req.body?.language, profile, teacher });
+        if (meta) {
+          meta.access = accessMeta(access, meta, teacher);
+          if (picked && teacher !== picked) meta.teacherNote = routedNote(picked, meta);
+        }
         const conversationId = await appendConversation(identity, req.body?.conversationId, question, answer, meta);
         return res.json({ answer, meta, conversationId });
       } catch (error) {
@@ -282,13 +411,17 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
     let answer = "";
     let meta = null;
     try {
-      for await (const event of streamAnswer({ question, identity, mode, language: req.body?.language, profile })) {
+      for await (const event of streamAnswer({ question, identity, mode, language: req.body?.language, profile, teacher })) {
         if (event.type === "token") {
           answer += event.value;
           send({ type: "token", value: event.value });
         }
         if (event.type === "done") {
           meta = event.meta;
+          if (meta) {
+            meta.access = accessMeta(access, meta, teacher);
+            if (picked && teacher !== picked) meta.teacherNote = routedNote(picked, meta);
+          }
           const conversationId = await appendConversation(identity, req.body?.conversationId, question, answer, meta);
           send({ type: "done", meta, conversationId });
         }
@@ -466,6 +599,86 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
       language: typeof req.body?.language === "string" ? req.body.language : undefined,
     });
     return { text: String(result?.text || "").trim(), provider: "whisper" };
+  }));
+
+  // Neural speech for the teacher's answer. The response always names the model
+  // that spoke and marks the audio synthetic; a 503 with fallback:"browser" means
+  // the client should use the device voice instead.
+  app.post("/api/ai/tts", route(async (identity, req) => {
+    guard(identity, "ai.voice");
+    const text = String(req.body?.text || "").slice(0, 4000);
+    if (!text.trim()) {
+      const error = new Error("Send the text you want read aloud.");
+      error.statusCode = 400;
+      throw error;
+    }
+    const profile = await loadProfile(identity);
+    const language = String(req.body?.language || profile?.voiceLanguage || profile?.preferredLanguage || "en").toLowerCase();
+    const agentId = String(req.body?.agentId || "general");
+    const result = await synthesise({ text, language, agentId, config: { timeoutMs: aiConfig.timeoutMs } });
+    await recordAudit(identity, "speech_generated", `${language}:${result.voice}`, { provider: result.provider, chars: result.spoken });
+    return result;
+  }));
+
+  app.get("/api/ai/admin/providers", route(async (identity) => {
+    guard(identity, "ai.admin.providers");
+    return providerDirectory();
+  }));
+
+  app.put("/api/ai/admin/providers", route(async (identity, req) => {
+    guard(identity, "ai.admin.providers");
+    const saved = await saveSettings(req.body || {}, identity.userId);
+    await warmCache();
+    await recordAudit(identity, "model_settings_saved", saved.provider || "none", { model: saved.model || "" });
+    return { saved: { provider: saved.provider, model: saved.model, fallbackProvider: saved.fallbackProvider || "" }, directory: await providerDirectory() };
+  }));
+
+  app.post("/api/ai/admin/providers/test", route(async (identity, req) => {
+    guard(identity, "ai.admin.providers");
+    // Keys are write-only, so an empty key field on screen means "use the stored
+    // key for this provider" rather than "test with no key".
+    const body = req.body || {};
+    const saved = await loadSettings();
+    const provider = String(body.provider || saved.provider || "");
+    const fromSaved = provider === saved.provider;
+    const result = await probeProvider(provider, {
+      model: body.model || (fromSaved ? saved.model : ""),
+      apiKey: body.apiKey && !String(body.apiKey).includes("••") ? body.apiKey : (fromSaved ? saved.apiKey : ""),
+      baseUrl: body.baseUrl || (fromSaved ? saved.baseUrl : ""),
+    });
+    await recordAudit(identity, "model_probe", String(req.body?.provider || ""), { ok: result.ok });
+    return result;
+  }));
+
+  app.get("/api/ai/admin/allocations", route(async (identity) => {
+    guard(identity, "ai.admin.allocations");
+    return {
+      collegeId: identity.collegeId,
+      allocations: await listAllocations(identity.collegeId),
+      catalog: subjectCatalog(),
+      teachers: allTeachers(),
+    };
+  }));
+
+  app.put("/api/ai/admin/allocations/:userId", route(async (identity, req) => {
+    guard(identity, "ai.admin.allocations");
+    const record = await setAllocation({
+      collegeId: identity.collegeId,
+      userId: req.params.userId,
+      subjects: req.body?.subjects,
+      teachers: req.body?.teachers,
+      assignedBy: identity.userId,
+      note: req.body?.note,
+    });
+    await recordAudit(identity, "subjects_allocated", `${req.params.userId}: ${record.subjects.join(", ")}`);
+    return { userId: req.params.userId, ...record };
+  }));
+
+  app.delete("/api/ai/admin/allocations/:userId", route(async (identity, req) => {
+    guard(identity, "ai.admin.allocations");
+    const result = await clearAllocation({ collegeId: identity.collegeId, userId: req.params.userId });
+    await recordAudit(identity, "subjects_allocation_cleared", req.params.userId);
+    return { userId: req.params.userId, ...result };
   }));
 
   app.get("/api/ai/security/matrix", route(async (identity) => ({

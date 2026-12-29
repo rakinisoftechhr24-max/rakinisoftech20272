@@ -38,6 +38,7 @@ export function defaultProfile() {
     grade: "",
     curriculum: "",
     subjects: [],
+    teachers: [],
     weakTopics: [],
     strongTopics: [],
     accommodations: [],
@@ -100,6 +101,7 @@ export function sanitizeProfilePatch(patch, current = defaultProfile()) {
   else if (typeof patch.examDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(patch.examDate)) next.examDate = patch.examDate;
 
   if (Array.isArray(patch.subjects)) next.subjects = cleanList(patch.subjects, 12, 40);
+  if (Array.isArray(patch.teachers)) next.teachers = cleanList(patch.teachers, 20, 40);
   if (Array.isArray(patch.weakTopics)) next.weakTopics = cleanList(patch.weakTopics, 20, 60);
   if (Array.isArray(patch.strongTopics)) next.strongTopics = cleanList(patch.strongTopics, 20, 60);
   if (Array.isArray(patch.accommodations)) {

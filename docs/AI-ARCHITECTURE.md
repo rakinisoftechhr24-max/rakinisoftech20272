@@ -58,7 +58,7 @@ flowchart TD
 | Store | `server/ai/store.js` | Atomic JSON persistence (documents, conversations, quizzes, progress, profiles) |
 | HTTP | `server/aiRoutes.js` | 16 endpoints, identity scoping, SSE streaming |
 
-## 3. The twelve teacher agents
+## 3. The sixteen teacher agents
 
 | Agent | Covers |
 | --- | --- |
@@ -74,6 +74,11 @@ flowchart TD
 | Humanities Teacher | History, geography, polity, sociology, psychology, philosophy, civics |
 | Research Teacher | Methodology, literature review, statistics, scientific writing, citation, LaTeX |
 | Study Coach | Study plans, revision technique, focus, exam strategy |
+
+Four subjects also have a second teacher with a different method, so a student can pick
+the voice that suits the task: Mathematics Exam Coach (marks schemes, timed practice),
+Physics Lab Tutor (experiments and uncertainty), Code Mentor (debugging and review)
+and Conversation Partner (spoken practice and correction).
 
 Routing is deterministic and testable: keyword vocabulary, light stemming, a
 grade-word guard (`class 10` is not an object-oriented class), chemical-formula
@@ -196,7 +201,7 @@ WebView or `flutter_math_fork` natively.
 
 | Phase | Scope |
 | --- | --- |
-| Now | Web workspace, 12 agents, verified notes, SymPy verification, document RAG with citations, practice and progress |
+| Now | Web workspace, 16 agents, verified notes, SymPy verification, document RAG with citations, practice and progress |
 | Next | MySQL/Postgres store, teacher review queue, class-shared knowledge bases, voice input and read-aloud, Android/iOS clients |
 | Later | Adaptive curriculum planning, handwriting maths input, offline packs for low-connectivity schools, institutional analytics |
 

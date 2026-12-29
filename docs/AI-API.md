@@ -66,11 +66,24 @@ Ask a question. `stream` defaults to `true` (Server-Sent Events); send `false` f
 {
   "question": "Solve 2x^2 - 7x + 3 = 0",
   "mode": "step-by-step",
+  "agentId": "mathematics",
   "conversationId": null,
   "language": "en",
   "stream": false
 }
 ```
+
+`agentId` is the teacher the student picked. That teacher answers when the question
+belongs to one of their subjects (or is general); an `agentId` outside the caller's
+allocation answers `403 teacher_not_allowed`. When the question clearly belongs to
+another subject, the router hands it to that subject's teacher and
+`meta.teacherNote` explains the switch, so the wrong persona is never forced onto
+the answer. With no `agentId` the router classifies the question itself.
+
+A student's question that falls outside their allocated subjects is still answered:
+`meta.access.outOfScope` is `true` and `meta.access.outsideSubject` names the
+subject, so the UI can suggest asking the college to add it. Picking a teacher or
+subject outright is the case that is refused, because that is a deliberate choice.
 
 ```json
 {
@@ -84,8 +97,11 @@ Ask a question. `stream` defaults to `true` (Server-Sent Events); send `false` f
     "mode": "step-by-step",
     "confidence": 0.95,
     "verified": true,
-    "provider": "verified-notes",
+    "provider": "openai",
+    "model": "gpt-4o-mini",
+    "teacher": { "id": "mathematics", "name": "Mathematics Teacher" },
     "agents": [{ "id": "mathematics", "name": "Mathematics Teacher" }],
+    "access": { "mode": "college", "subjects": ["mathematics", "physics", "computer-science"], "outOfScope": false, "outsideSubject": "" },
     "checks": [
       { "id": "mathematics", "status": "pass", "detail": "Symbolic engine returned [1/2, 3] (solve for x)." },
       { "id": "grounding", "status": "pass", "detail": "Answer built from the verified entry \"Quadratic equations\"." }
@@ -105,6 +121,45 @@ data: {"type":"done","meta":{…},"conversationId":"…"}
 ```
 
 A provider failure mid-stream produces `{"type":"error","error":"…"}`. When a model is configured but unreachable, the engine falls back to the verified-notes answer and says so.
+
+## Subject access
+
+| Method | Path | Body | Result |
+| --- | --- | --- | --- |
+| GET | `/access` | — | `{ access, subjects, catalog? }`; `access` carries `mode` (`college` or `independent`), `subjects`, `teachers`, `editable`, `source`, `assignedBy` |
+| PUT | `/access` | `{ subjects: ["mathematics"], teachers: ["mathematics"] }` | Saves an independent student's choices; `403` for a college-managed student |
+
+## Voice
+
+| Method | Path | Body | Result |
+| --- | --- | --- | --- |
+| GET | `/voices` | — | Provider status, language coverage, the catalogue with each teacher's voice |
+| POST | `/tts` | `{ text, language?, agentId? }` | `{ audio, mime, voice, provider, providerLabel, language, synthetic, spoken, attempts }`; `audio` is base64 |
+
+Maths is rewritten before it is spoken, and every response is labelled
+`synthetic: true` with the voice that produced it. `503` when no speech provider
+is configured; the browser falls back to its own synthesis.
+
+## Provider settings (administrator)
+
+| Method | Path | Body | Result |
+| --- | --- | --- | --- |
+| GET | `/admin/providers` | — | Saved provider/model/base URL (never the key), the provider table, which keys are present, voice status |
+| PUT | `/admin/providers` | `{ provider, model, apiKey?, baseUrl?, fallbackProvider?, fallbackModel?, fallbackBaseUrl?, temperature? }` | `{ saved, directory }` |
+| POST | `/admin/providers/test` | `{ provider?, model?, apiKey?, baseUrl? }` | `{ ok, ms, model, sample }` or `{ ok: false, error, code }` |
+
+Keys are write-only: `GET` returns `maskedKey` only, and a `PUT` or `/test` with an
+empty `apiKey` reuses the stored key for that provider. `/test` probes the
+endpoint with a two-message request, so it proves the key, the model name and the
+network path at once.
+
+## Subject allocation (administrator)
+
+| Method | Path | Body | Result |
+| --- | --- | --- | --- |
+| GET | `/admin/allocations` | — | `{ collegeId, allocations, catalog }` |
+| PUT | `/admin/allocations/:userId` | `{ subjects, teachers?, note? }` | The saved allocation |
+| DELETE | `/admin/allocations/:userId` | — | `{ removed: true }`; the student becomes independent |
 
 ## Conversations
 

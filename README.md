@@ -419,7 +419,7 @@ each against a freshly started API with an empty store.
 ## AI Teacher
 
 `AI Tutor` in the sidebar opens Rakini AI: one assistant that routes each question
-to one of twelve specialist teacher agents and answers in the mode you choose
+to one of sixteen specialist teacher agents and answers in the mode you choose
 (simple, step-by-step, exam, research, and six more).
 
 What the module actually does:
@@ -427,7 +427,7 @@ What the module actually does:
 - **Routing** — subject, topic, level, intent and language are detected from the
   question itself. A second teacher joins when a question genuinely spans two
   subjects.
-- **Verified answers** — 24 curated teaching entries across all twelve subjects
+- **Verified answers** — 68 curated teaching entries across all twelve subjects
   (definitions, formulas, method, worked example, common mistakes, self-checks,
   named textbook sources) answer questions with no model configured at all.
 - **Checked mathematics** — equations, derivatives and integrals are computed by
@@ -444,6 +444,7 @@ What the module actually does:
 
 ```bash
 pip install sympy        # symbolic verifier (already in the Docker image)
+pip install edge-tts     # key-free neural voices for Read aloud (already in the Docker image)
 npm run dev              # http://localhost:12000/?app=student → AI Tutor
 npm run test:ai          # routing, maths, citations, quizzes, access control, UI
 ```

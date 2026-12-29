@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { ClipboardList, FileText, Loader2, Plus, Users } from "lucide-react";
+import { BrainCircuit, ClipboardList, FileText, Loader2, Plus, Users, UsersRound } from "lucide-react";
 import { RichText } from "./aiRichText";
+import AIModelSettings from "./AIModelSettings";
+import AISubjectAllocation from "./AISubjectAllocation";
 
 function todayPlus(days) {
   const date = new Date();
@@ -10,7 +12,8 @@ function todayPlus(days) {
 
 // Teacher-only workspace. Every artefact is generated from the curated knowledge pack,
 // so a plan or paper can be shown to a head of department with its sources attached.
-export default function AITeacherStudio({ api, subjects = [], onToast }) {
+export default function AITeacherStudio({ api, subjects = [], onToast, role = "teacher", students = [] }) {
+  const isAdmin = String(role).toLowerCase() === "admin";
   const [tab, setTab] = useState("plan");
   const [busy, setBusy] = useState(false);
   const [subject, setSubject] = useState(subjects[0]?.id || "mathematics");
@@ -94,9 +97,22 @@ export default function AITeacherStudio({ api, subjects = [], onToast }) {
         <button role="tab" aria-selected={tab === "plan"} className={tab === "plan" ? "ai-tab-active" : ""} onClick={() => setTab("plan")}>Lesson plan</button>
         <button role="tab" aria-selected={tab === "paper"} className={tab === "paper" ? "ai-tab-active" : ""} onClick={() => setTab("paper")}>Question paper</button>
         <button role="tab" aria-selected={tab === "report"} className={tab === "report" ? "ai-tab-active" : ""} onClick={() => setTab("report")}>Class report</button>
+        {isAdmin && (
+          <>
+            <button role="tab" aria-selected={tab === "model"} className={tab === "model" ? "ai-tab-active" : ""} onClick={() => setTab("model")}>
+              <BrainCircuit size={13} /> Model settings
+            </button>
+            <button role="tab" aria-selected={tab === "access"} className={tab === "access" ? "ai-tab-active" : ""} onClick={() => setTab("access")}>
+              <UsersRound size={13} /> Subject access
+            </button>
+          </>
+        )}
       </div>
 
-      <div className="ai-studio-controls">
+      {tab === "model" && <AIModelSettings api={api} onToast={onToast} />}
+      {tab === "access" && <AISubjectAllocation api={api} students={students} onToast={onToast} />}
+
+      {["plan", "paper", "report"].includes(tab) && <div className="ai-studio-controls">
         <label>
           Subject
           <select
@@ -139,7 +155,7 @@ export default function AITeacherStudio({ api, subjects = [], onToast }) {
           )}
           {tab === "report" && <button className="ai-button ai-button-primary" onClick={loadReport} disabled={busy}>{busy ? <Loader2 size={15} className="ai-spin" /> : <Users size={15} />} Build report</button>}
         </div>
-      </div>
+      </div>}
 
       {tab === "report" && (
         <label className="ai-studio-students">

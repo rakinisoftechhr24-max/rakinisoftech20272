@@ -35,6 +35,18 @@ export function createAiApi({ role, teacher, student, auth }) {
     verify: (body) => request("/verify", { method: "POST", body: JSON.stringify(body) }),
     diagram: (body) => request("/diagram", { method: "POST", body: JSON.stringify(body) }),
     speech: (body) => request("/speech", { method: "POST", body: JSON.stringify(body) }),
+    voices: () => request("/voices"),
+    announce: (body) => request("/tts", { method: "POST", body: JSON.stringify(body) }),
+    access: () => request("/access"),
+    saveSubjects: (body) => request("/access", { method: "PUT", body: JSON.stringify(body) }),
+    admin: {
+      providers: () => request("/admin/providers"),
+      saveProvider: (body) => request("/admin/providers", { method: "PUT", body: JSON.stringify(body) }),
+      testProvider: (body) => request("/admin/providers/test", { method: "POST", body: JSON.stringify(body) }),
+      allocations: () => request("/admin/allocations"),
+      allocate: (userId, body) => request(`/admin/allocations/${encodeURIComponent(userId)}`, { method: "PUT", body: JSON.stringify(body) }),
+      clearAllocation: (userId) => request(`/admin/allocations/${encodeURIComponent(userId)}`, { method: "DELETE" }),
+    },
     languages: () => request("/languages"),
     detectLanguage: (question) => request("/language/detect", { method: "POST", body: JSON.stringify({ question }) }),
     securityMatrix: () => request("/security/matrix"),
@@ -54,16 +66,19 @@ export function createAiApi({ role, teacher, student, auth }) {
       report: ({ studentIds = [], days = 30 } = {}) => request(`/teacher/report?days=${days}${studentIds.length ? `&studentIds=${encodeURIComponent(studentIds.join(","))}` : ""}`),
     },
 
-    async streamChat({ question, mode, conversationId, language, onToken, signal }) {
+    async streamChat({ question, mode, conversationId, language, agentId, subject, onToken, signal }) {
       const response = await fetch(`${BASE}/chat`, {
         method: "POST",
         headers: headers(),
-        body: JSON.stringify({ question, mode, conversationId, language }),
+        body: JSON.stringify({ question, mode, conversationId, language, agentId, subject }),
         signal,
       });
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(() => ({}));
-        throw new Error(payload.error || "The AI service did not respond.");
+        const error = new Error(payload.error || "The AI service did not respond.");
+        error.code = payload.code || "";
+        error.details = payload.details || null;
+        throw error;
       }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();

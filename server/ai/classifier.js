@@ -162,6 +162,31 @@ function shapeTopic(subject, question) {
   return subject.topics[0] || null;
 }
 
+const SUBJECT_BY_ID = new Map(SUBJECTS.map((subject) => [subject.id, subject]));
+
+// Once the student has picked a teacher, the subject is not up for debate: only
+// the topic needs classifying. Without this a maths question asked of the physics
+// teacher would quietly be re-routed to mathematics.
+export function classifyWithinSubject(question, subjectId, { level, language } = {}) {
+  const subject = SUBJECT_BY_ID.get(subjectId);
+  if (!subject) return classify(question, { level, language });
+  const base = classify(question, { level, language });
+  const natural = base.subject === subject.id;
+  const topic = bestTopic(subject, question) || (natural ? shapeTopic(subject, question) : null);
+  return {
+    ...base,
+    subject: subject.id,
+    subjectName: subject.name,
+    agent: subject.agent,
+    topic: topic ? topic.id : null,
+    topicName: topic ? topic.name : null,
+    confidence: natural ? base.confidence : Math.max(0.55, Number((base.confidence * 0.85).toFixed(2))),
+    scopedTo: subject.id,
+    crossSubject: !natural,
+    alternatives: (base.alternatives || []).filter((entry) => entry.subject !== subject.id),
+  };
+}
+
 export function classify(question, { level, language } = {}) {
   const scored = subjectScores(question);
   const [first, second] = scored;

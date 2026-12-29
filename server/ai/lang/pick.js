@@ -38,15 +38,34 @@ const CUES = {
 // Devanagari serves both Marathi and Hindi, so the script itself cannot separate
 // them: these are the function words that differ between the two.
 const DEVANAGARI_CUES = {
-  mr: ["आहे", "म्हणजे", "काय", "कसे", "कसा", "नाही", "होते", "समजावून", "सांगा", "उदाहरण", "मध्ये", "साठी", "प्रश्न", "उत्तर", "करा", "मराठी"],
-  hi: ["है", "हैं", "क्या", "कैसे", "क्यों", "समझाओ", "बताओ", "उदाहरण", "लिए", "में", "नहीं", "होता", "करता", "प्रश्न", "उत्तर", "मतलब", "हिंदी"],
+  mr: [
+    "आहे", "आहेत", "म्हणजे", "म्हणून", "काय", "कसे", "कसा", "कशी", "किती", "कोणते", "नाही",
+    "होते", "होतो", "समजावून", "समजवा", "सांगा", "उदाहरण", "मध्ये", "साठी", "प्रश्न", "उत्तर",
+    "करा", "सोडवा", "सोडवून", "लिहा", "काढा", "द्या", "आणि", "मराठी",
+  ],
+  hi: [
+    "है", "हैं", "क्या", "कैसे", "क्यों", "कौन", "कब", "कहाँ", "कितना", "कितनी", "नहीं",
+    "होता", "होती", "करता", "करती", "करो", "करें", "करना", "कीजिए", "समझाओ", "समझाइए",
+    "बताओ", "बताइए", "लिखो", "दो", "को", "का", "के", "की", "और", "भी", "यह", "वह",
+    "उदाहरण", "लिए", "में", "प्रश्न", "उत्तर", "मतलब", "अंतर", "सूत्र", "हल", "हिंदी",
+  ],
 };
 
+// Cues are matched as whole words: "करो" must not be read out of "करोड़", and shared
+// words like "उदाहरण" score for both languages so they cancel out instead of tipping
+// the result.
+const DEVANAGARI_WORD = /[\u0900-\u097F]+/g;
+
 function devanagariScores(text) {
+  const words = new Set(text.match(DEVANAGARI_WORD) || []);
   const scores = { mr: 0, hi: 0 };
-  for (const [id, words] of Object.entries(DEVANAGARI_CUES)) {
-    for (const word of words) {
-      if (text.includes(word)) scores[id] += 1;
+  for (const [id, cues] of Object.entries(DEVANAGARI_CUES)) {
+    for (const cue of cues) {
+      if (cue.includes(" ")) {
+        if (text.includes(cue)) scores[id] += 2;
+      } else if (words.has(cue)) {
+        scores[id] += 1;
+      }
     }
   }
   return scores;
@@ -125,7 +144,9 @@ export function pickLanguage(question, { fallback = "en" } = {}) {
       const roman = cueScores(text);
       const mrScore = script.mr + (roman.mr || 0);
       const hiScore = script.hi + (roman.hi || 0);
-      id = hiScore > mrScore ? "hi" : "mr";
+      // A tie means nothing in the text separates the two; Hindi is the safer guess
+      // for shared Devanagari prose.
+      id = hiScore >= mrScore ? "hi" : "mr";
     } else {
       id = SCRIPT_LANG[dominant][0];
     }

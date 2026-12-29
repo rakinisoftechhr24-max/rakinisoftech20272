@@ -16,7 +16,7 @@ export function MathBlock({ expression, display }) {
 
 function Inline({ text }) {
   const nodes = [];
-  const pattern = /(\$[^$]+\$|\*\*[^*]+\*\*|`[^`]+`)/g;
+  const pattern = /(\$[^$]+\$|\*\*[^*]+\*\*|`[^`]+`|(?<![\w])_[^_\n]+_(?![\w]))/g;
   let cursor = 0;
   let match = pattern.exec(text);
   let key = 0;
@@ -25,6 +25,7 @@ function Inline({ text }) {
     const token = match[0];
     if (token.startsWith("$")) nodes.push(<MathBlock key={key} expression={token.slice(1, -1)} />);
     else if (token.startsWith("**")) nodes.push(<strong key={key}>{token.slice(2, -2)}</strong>);
+    else if (token.startsWith("_")) nodes.push(<em key={key}>{token.slice(1, -1)}</em>);
     else nodes.push(<code key={key}>{token.slice(1, -1)}</code>);
     key += 1;
     cursor = match.index + token.length;

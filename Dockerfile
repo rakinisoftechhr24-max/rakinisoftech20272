@@ -9,7 +9,8 @@ FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 python3-sympy ca-certificates \
+  && apt-get install -y --no-install-recommends python3 python3-sympy python3-pip ca-certificates \
+  && pip3 install --no-cache-dir --break-system-packages edge-tts \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/package*.json ./
 COPY --from=build /app/node_modules ./node_modules

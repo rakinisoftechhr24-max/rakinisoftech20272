@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+const DICTATION_ERRORS = {
+  "not-allowed": "The microphone is blocked. Allow microphone access for this site, then tap the microphone again.",
+  "service-not-allowed": "The browser blocks speech recognition on this page. Allow the microphone, or type your question.",
+  "audio-capture": "No microphone was found. Check the device, then tap the microphone again.",
+  network: "Speech recognition needs a network connection. Type your question instead.",
+  "no-speech": "Nothing was heard. Tap the microphone and speak again.",
+  "language-not-supported": "This browser cannot dictate in that language. Type your question instead.",
+};
+
 // Speech in and out for the tutor. Dictation uses the browser engine when it exists
 // and falls back to the server's transcription endpoint; reading answers aloud uses
 // the system voice so it costs nothing and works offline.
@@ -62,7 +71,8 @@ export function useSpeech({ language = "en-IN", voiceName = null, onText, onErro
     };
     recognition.onerror = (event) => {
       setListening(false);
-      if (event.error !== "aborted") errorHandler.current?.(`Microphone error: ${event.error}.`);
+      if (event.error === "aborted") return;
+      errorHandler.current?.(DICTATION_ERRORS[event.error] || `Voice input failed (${event.error}). Type your question instead.`);
     };
     recognition.onend = () => setListening(false);
     recognitionRef.current = recognition;

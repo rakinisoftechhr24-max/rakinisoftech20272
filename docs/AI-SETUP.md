@@ -5,8 +5,12 @@ breadth, not correctness.
 
 | Mode | Requires | Answers come from | Breadth |
 | --- | --- | --- | --- |
-| Verified notes (default) | nothing | 24 curated entries, SymPy, your uploaded documents | The curated topics plus whatever you upload |
-| Model connected | an API key | the same evidence, written out by a language model | Any subject the agents cover |
+| Verified notes (default) | nothing | 68 curated entries, SymPy, your uploaded documents | The curated topics plus whatever you upload |
+| Model connected | a key, or a local model | the same evidence, written out by a language model | Any subject the agents cover |
+
+Eight providers are supported out of the box — OpenAI, Anthropic, Google Gemini,
+Groq, Mistral, OpenRouter, Ollama and any custom OpenAI-compatible gateway — and
+an administrator can switch between them at runtime without a restart.
 
 ## 1. Start it
 
@@ -14,6 +18,7 @@ breadth, not correctness.
 npm ci
 npm run setup:ocr        # only needed for handwriting OCR in the exam module
 pip install sympy        # enables the symbolic verifier (already installed in Docker)
+pip install edge-tts     # key-free neural voices for Read aloud (already installed in Docker)
 npm run dev              # web on :12000, API on :8787
 ```
 
@@ -30,34 +35,79 @@ curl -s localhost:8787/api/ai/status \
 
 ## 2. Connect a language model
 
-Any OpenAI-compatible chat-completions endpoint works (OpenAI, Azure OpenAI,
-OpenRouter, Together, Groq, vLLM, Ollama's OpenAI shim, an in-house gateway).
+Two equivalent routes. Use the first for a school that manages keys centrally,
+the second for a school that wants the administrator to change providers in the
+UI.
+
+**Route A — environment.** Put the key for the provider in `.env`; the provider
+name selects it.
 
 ```bash
 # .env
-AI_PROVIDER=openai
-AI_BASE_URL=https://api.openai.com/v1
-AI_API_KEY=sk-...
-AI_MODEL=gpt-4o-mini
-AI_EMBEDDING_MODEL=text-embedding-3-small
+AI_PROVIDER=anthropic        # openai | anthropic | gemini | groq | mistral | openrouter | ollama | custom
+ANTHROPIC_API_KEY=sk-ant-...
+AI_MODEL=claude-sonnet-4-5
 ```
 
-Restart the API. `GET /api/ai/status` now reports `configured: true` and the model
-name, and answers stream from the model with the same evidence, checks and
-citations attached.
+Local model, no key:
 
-Self-hosted example (Ollama):
+```bash
+AI_PROVIDER=ollama
+AI_MODEL=llama3.1
+```
+
+**Route B — admin UI.** Open **AI Tutor → Teacher studio → Model settings** as an
+administrator. Choose the provider, type the model, paste the key and press
+**Test connection**. The settings are stored per workspace in the AI store and
+override the environment; keys are written once and returned to the browser only
+in masked form (`sk-live••••4f2a`).
+
+Both routes end in the same place: `GET /api/ai/status` reports
+`configured: true` and the model name, and answers stream with the same evidence,
+checks and citations attached.
+
+### Fallback
+
+Set a fallback provider (UI field or `AI_FALLBACK_PROVIDER`, plus
+`AI_FALLBACK_MODEL` / `AI_FALLBACK_BASE_URL`). The engine tries each provider in
+order and names the model that actually answered in `meta.model`. If every
+provider fails, the request falls back to the verified-notes answer and the reply
+says the model could not be reached — students never see a bare error page.
 
 ```bash
 AI_PROVIDER=openai
-AI_BASE_URL=http://localhost:11434/v1
-AI_API_KEY=ollama
-AI_MODEL=llama3.1:8b
+AI_FALLBACK_PROVIDER=ollama        # keep answering if the hosted API is down
+AI_FALLBACK_MODEL=llama3.1
 ```
 
-If the provider fails or times out, the request falls back to the verified-notes
-answer and the reply says the model could not be reached. Students never see a
-bare error page.
+## 2b. Subjects, teachers and access
+
+Every subject ships one or more teachers (Mathematics and Mathematics Exam Coach,
+Physics and Physics Lab Tutor, and so on). A student picks a subject, then a
+teacher, and the request carries both — `agentId` is honoured by the router
+instead of being overridden by topic detection.
+
+Access has two modes:
+
+| Mode | Who decides the subjects | How it is set |
+| --- | --- | --- |
+| College-managed | the institution | **Teacher studio → Subject access**: tick the subjects for a student |
+| Independent | the student | **My subjects** in the tutor; saved to the student profile |
+
+A student who is not allocated anything is independent. In college mode the
+tutor shows a read-only banner and only the allocated subjects; the API answers
+`teacher_not_allowed` if a student asks for a subject outside the allocation.
+
+## 2c. Voice
+
+Answers can be read aloud. The default voice provider is **Microsoft neural
+voices (Edge)** — no key, no quota, and it covers English plus Hindi, Marathi,
+Telugu, Tamil, Kannada, Gujarati, Bengali and Punjabi. Set
+`AI_VOICE_PROVIDER=edge|openai|gemini|google|elevenlabs`, or switch it in the
+same admin screen. Maths is converted to speech first
+(`x = (−b ± √D) / 2a` is read as "x equals minus b plus or minus root D over
+2a"), and every audio reply is labelled synthetic and names the voice used. The
+browser's own speech synthesis is the last-resort fallback.
 
 ## 3. Tuning
 

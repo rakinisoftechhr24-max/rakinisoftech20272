@@ -87,6 +87,49 @@ export const BIOLOGY_ENTRIES = [
     ],
   },
   {
+    id: "biology-cell-division",
+    subject: "biology",
+    topic: "cell-division",
+    title: "Cell division: mitosis and meiosis",
+    summary: "Cells divide to grow, repair tissue and make gametes. Mitosis keeps the chromosome number the same; meiosis halves it and shuffles the genes, so offspring differ from their parents.",
+    definitions: [
+      "Mitosis: one parent cell divides once to give two genetically identical daughter cells with the same chromosome number (diploid to diploid).",
+      "Meiosis: one parent cell divides twice to give four haploid cells whose chromosomes differ from each other.",
+      "Homologous chromosomes: the pair carrying the same genes, one inherited from each parent.",
+      "Crossing over: exchange of matching segments between homologous chromosomes in prophase I, which creates new allele combinations.",
+    ],
+    steps: [
+      "State the purpose: growth and repair (mitosis) or gamete formation (meiosis).",
+      "Compare the chromosome number before and after division.",
+      "Count the divisions and the daughter cells produced.",
+      "Describe what happens to homologous pairs: they separate in meiosis I, and sister chromatids separate in meiosis II.",
+      "Name the sources of variation in meiosis: independent assortment and crossing over.",
+    ],
+    worked: {
+      problem: "A human body cell has 46 chromosomes. Give the number of cells and the chromosome number after mitosis and after meiosis.",
+      working: [
+        "Mitosis copies each chromosome and divides once, so two cells form, each with 46 chromosomes.",
+        "Meiosis also copies the chromosomes first, but divides twice, so four cells form.",
+        "Each of those four cells has half the chromosome number: 23 chromosomes.",
+        "Because homologous pairs separate and cross over, the four cells are genetically different.",
+      ],
+      answer: "Mitosis gives two cells with 46 chromosomes; meiosis gives four cells with 23 chromosomes.",
+    },
+    pitfalls: [
+      "Saying meiosis produces two cells; it produces four.",
+      "Confusing the separation of homologous chromosomes (meiosis I) with the separation of sister chromatids (mitosis and meiosis II).",
+      "Claiming mitosis creates genetic variation; variation comes from meiosis and mutation.",
+    ],
+    checks: [
+      "Which process produces gametes, mitosis or meiosis? (Answer: meiosis.)",
+      "How many cells does one meiosis produce, and are they identical? (Answer: four, and they differ genetically.)",
+    ],
+    sources: [
+      { title: "NCERT Science, Class 10, How do Organisms Reproduce?", kind: "textbook" },
+      { title: "OpenStax Biology 2e, Chapter 10 (Cell Reproduction)", kind: "open-textbook" },
+    ],
+  },
+  {
     id: "biology-evolution",
     subject: "biology",
     topic: "evolution",
