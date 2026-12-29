@@ -390,6 +390,7 @@
   font-size: 9.5px; font-weight: 600;
 }
 .hw-engine.is-ready { border-color: #bfe4d3; color: #2f7d5d; background: #effaf5; }
+.hw-engine.is-missing { border-color: #f3d5b5; color: #9a5b1f; background: #fdf6ec; }
 
 .hw-typing { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #edeef5; }
 .hw-typing-input { min-height: 120px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; }

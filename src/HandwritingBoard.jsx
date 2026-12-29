@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   ClipboardCopy,
   Eraser,
@@ -106,7 +107,7 @@ export default function HandwritingBoard({ language, languageLabel, onSync, onTo
   const [confidence, setConfidence] = useState(0);
   const [lines, setLines] = useState([]);
   const [error, setError] = useState("");
-  const [engineReady, setEngineReady] = useState(false);
+  const [engineState, setEngineState] = useState("loading");
   const [lastReadAt, setLastReadAt] = useState(null);
 
   autoInsertRef.current = autoInsert;
@@ -140,7 +141,7 @@ export default function HandwritingBoard({ language, languageLabel, onSync, onTo
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
-      prepareEngine().then(setEngineReady);
+      prepareEngine().then((ok) => setEngineState(ok ? "ready" : "unavailable"));
     }, { rootMargin: "200px" });
     if (canvasRef.current) observer.observe(canvasRef.current);
     return () => observer.disconnect();
@@ -401,8 +402,9 @@ export default function HandwritingBoard({ language, languageLabel, onSync, onTo
           </div>
         </div>
         <div className="cl-board-status">
-          <span className={`hw-engine${engineReady ? " is-ready" : ""}`}>
-            {engineReady ? <Check size={12} /> : <Sparkles size={12} />} {engineReady ? "Engine ready" : "Engine warming up"}
+          <span className={`hw-engine${engineState === "ready" ? " is-ready" : ""}${engineState === "unavailable" ? " is-missing" : ""}`}>
+            {engineState === "ready" ? <Check size={12} /> : engineState === "unavailable" ? <AlertTriangle size={12} /> : <Sparkles size={12} />}{" "}
+            {engineState === "ready" ? "Engine ready" : engineState === "unavailable" ? "OCR assets missing — run npm run setup:ocr" : "Engine warming up"}
           </span>
           <div className="cl-tool-group">
             <button

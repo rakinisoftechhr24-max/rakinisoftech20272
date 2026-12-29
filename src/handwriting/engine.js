@@ -11,21 +11,40 @@ function report(status, progress) {
   activeProgress?.({ status, progress: Math.max(0, Math.min(1, progress || 0)) });
 }
 
+// `npm run setup:ocr` copies these out of node_modules and the folder is not
+// committed, so probe first: creating the worker without them fails inside the
+// worker itself, where the error escapes as an uncaught page error.
+async function workerAssetsPresent() {
+  try {
+    const response = await fetch(`${ASSET_ROOT}/worker.min.js`, { method: "HEAD" });
+    // The dev server answers unknown paths with the HTML shell and a 200, so
+    // the content type is what actually tells us the worker is there.
+    return response.ok && (response.headers.get("content-type") || "").includes("javascript");
+  } catch {
+    return false;
+  }
+}
+
 function getWorker() {
   if (!workerPromise) {
-    workerPromise = createWorker("eng", 1, {
-      workerPath: `${ASSET_ROOT}/worker.min.js`,
-      corePath: `${ASSET_ROOT}/core`,
-      langPath: ASSET_ROOT,
-      gzip: true,
-      logger: (message) => {
-        if (message.status === "recognizing text") report("reading", message.progress);
-        else if (message.status === "loading language traineddata") report("loading", message.progress);
-      },
-    }).catch((error) => {
-      workerPromise = null;
-      throw error;
-    });
+    workerPromise = workerAssetsPresent()
+      .then((present) => {
+        if (!present) throw new Error("Handwriting OCR assets are missing. Run `npm run setup:ocr`, then reload.");
+        return createWorker("eng", 1, {
+          workerPath: `${ASSET_ROOT}/worker.min.js`,
+          corePath: `${ASSET_ROOT}/core`,
+          langPath: ASSET_ROOT,
+          gzip: true,
+          logger: (message) => {
+            if (message.status === "recognizing text") report("reading", message.progress);
+            else if (message.status === "loading language traineddata") report("loading", message.progress);
+          },
+        });
+      })
+      .catch((error) => {
+        workerPromise = null;
+        throw error;
+      });
   }
   return workerPromise;
 }

@@ -35,11 +35,20 @@ work, and returning question-level grades and feedback.
 
 ```bash
 npm install
+npm run setup:ocr   # handwriting OCR assets, copied out of node_modules
 npm run dev
 ```
 
-`npm run dev` starts the Vite frontend and API. Without provider configuration,
-the classroom and assignment demos remain available.
+`npm run dev` serves the frontend on http://localhost:12000 and the API on port
+8787, which Vite proxies under `/api`. Without provider configuration, the
+classroom and assignment demos remain available.
+
+The examination and result modules use a file-backed store under
+`server/data/` that is created on first run and is not committed. Opening
+Admin → Results once syncs the class roster that the teacher and student views
+scope their data to, so do that before signing in as a teacher (`?app=teacher`)
+or student (`?app=student`). Handwriting recognition stays unavailable until
+`npm run setup:ocr` has run; the Code Lab board says so in its status pill.
 
 ## Digital assignments
 
