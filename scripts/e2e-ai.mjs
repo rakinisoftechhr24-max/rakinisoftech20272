@@ -232,6 +232,57 @@ async function phase2Suite() {
 }
 
 async function uiSuite() {
+  console.log("\n== multilingual teaching ==");
+  const languages = await api("/languages");
+  check("nine teaching languages are offered", languages.payload.languages?.length === 9, JSON.stringify(languages.payload.languages?.map((entry) => entry.id)));
+  check("each language reports curated items", (languages.payload.languages || []).every((entry) => entry.items.length >= 10));
+  check("voice support is stated honestly", (languages.payload.languages || []).every((entry) => entry.voice.serverTranscription === "needs-model" || entry.voice.serverTranscription === "configured"));
+
+  const detect = await api("/language/detect", { method: "POST", body: JSON.stringify({ question: "वर्गसमीकरण कसे सोडवायचे?" }) });
+  check("detect endpoint names Marathi", detect.payload.detected === "mr", JSON.stringify(detect.payload));
+
+  const NATIVE = {
+    mr: /[\u0900-\u097f]/, hi: /[\u0900-\u097f]/, te: /[\u0c00-\u0c7f]/, ta: /[\u0b80-\u0bff]/,
+    kn: /[\u0c80-\u0cff]/, gu: /[\u0a80-\u0aff]/, pa: /[\u0a00-\u0a7f]/, bn: /[\u0980-\u09ff]/,
+  };
+  for (const [language, script] of Object.entries(NATIVE)) {
+    const reply = await chat("How do I solve a quadratic equation?", { language });
+    check(`${language} answer is in its own script`, reply.meta.language === language && script.test(reply.answer), `${reply.meta.language} ${reply.answer.slice(0, 40)}`);
+    check(`${language} answer keeps the formula`, /\\frac|-b/.test(reply.answer), reply.answer.slice(0, 80));
+  }
+
+  const mixed = await chat("Quadratic equation म्हणजे काय? Example सह समजावून सांगा.");
+  check("mixed Marathi question is answered in Marathi", mixed.meta.language === "mr" && mixed.meta.languageInfo.mixed === true, JSON.stringify(mixed.meta.languageInfo));
+  check("mixed answer says it accepted the mixed wording", /मिश्र भाषेतील प्रश्न मला समजला/.test(mixed.answer), mixed.answer.slice(0, 120));
+
+  const telugu = await chat("ఆవర్తన పట్టికలో ఒక మూలకం స్థానం ఎలా తెలుసుకోవాలి?");
+  check("Telugu subject words reach the chemistry teacher", telugu.meta.subject === "chemistry", JSON.stringify({ subject: telugu.meta.subject, language: telugu.meta.language }));
+  check("Telugu chemistry answer is in Telugu", /[\u0c00-\u0c7f]/.test(telugu.answer));
+
+  const saved = await api("/profile", { method: "PUT", body: JSON.stringify({ preferredLanguage: "ta", voiceLanguage: "ta" }) });
+  check("profile stores the teaching language", saved.payload.profile?.preferredLanguage === "ta", JSON.stringify(saved.payload.profile?.preferredLanguage));
+  const fromPreference = await chat("Explain photosynthesis");
+  check("saved preference decides the answer language", fromPreference.meta.language === "ta" && fromPreference.meta.languageInfo.source === "profile", JSON.stringify(fromPreference.meta.languageInfo));
+  const override = await chat("Explain photosynthesis in Hindi");
+  check("a request in the message beats the saved preference", override.meta.language === "hi" && override.meta.languageInfo.source === "request", JSON.stringify(override.meta.languageInfo));
+
+  const teluguQuiz = await api("/quiz", { method: "POST", body: JSON.stringify({ subject: "physics", count: 3, language: "te" }) });
+  check("quiz records the language", teluguQuiz.payload.quiz?.language === "te", JSON.stringify(teluguQuiz.payload.quiz?.language));
+  check("quiz instructions are localised", /[\u0c00-\u0c7f]/.test(teluguQuiz.payload.quiz?.instructions || ""), teluguQuiz.payload.quiz?.instructions);
+
+  const marathiDoc = await api("/documents", {
+    method: "POST",
+    body: JSON.stringify({
+      title: "प्रकाशसंश्लेषण प्रकरण",
+      pages: [{ number: 1, text: "प्रकाशसंश्लेषण हिरव्या वनस्पतींमध्ये पानांतील हरितद्रव्यामध्ये घडते. वनस्पती सूर्यप्रकाशाची ऊर्जा वापरून ग्लुकोज तयार करते आणि ऑक्सिजन सोडते." }],
+    }),
+  });
+  check("Marathi upload is labelled Marathi", marathiDoc.payload.document?.metadata?.language === "mr", JSON.stringify(marathiDoc.payload.document?.metadata));
+  const marathiGrounded = await chat("प्रकाशसंश्लेषण कुठे घडते?");
+  check("Marathi upload is quoted with a citation", /\[source: प्रकाशसंश्लेषण प्रकरण, page 1\]/.test(marathiGrounded.answer), marathiGrounded.answer.slice(-160));
+
+  await api("/profile", { method: "PUT", body: JSON.stringify({ preferredLanguage: "en", voiceLanguage: "en" }) });
+
   console.log("\n== browser workspace ==");
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1080 } });
@@ -305,6 +356,22 @@ async function uiSuite() {
     await teacher.locator(".ai-studio-card .ai-timeline li").first().waitFor({ timeout: 20000 });
     check("teacher studio builds a lesson plan", (await teacher.locator(".ai-studio-card .ai-timeline li").count()) >= 5);
     await teacher.close();
+
+    await page.locator(".ai-lang-select").selectOption("mr");
+    await page.locator(".ai-composer textarea").fill("Quadratic equation म्हणजे काय? Example सह समजावून सांगा.");
+    await page.locator(".ai-send").click();
+    await page.locator(".ai-message-assistant .ai-rich").last().waitFor({ timeout: 25000 });
+    await page.waitForTimeout(2000);
+    const marathiAnswer = await page.locator(".ai-message-assistant .ai-rich").last().innerText();
+    check("Marathi answer renders in Devanagari", /[\u0900-\u097f]/.test(marathiAnswer), marathiAnswer.slice(0, 60));
+    check("language chip names the answer language", /मराठी/.test(await page.locator(".ai-lang-chip").last().innerText()));
+    check("Marathi answer still renders the formula", (await page.locator(".ai-message-assistant .katex").count()) > 0);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.locator(".sidebar button", { hasText: "AI Tutor" }).first().click();
+    await page.locator(".ai-lang-select").waitFor({ timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector(".ai-lang-select")?.value === "mr", null, { timeout: 15000 }).catch(() => {});
+    check("the language choice survives a reload", (await page.locator(".ai-lang-select").inputValue()) === "mr", await page.locator(".ai-lang-select").inputValue());
+    await page.locator(".ai-lang-select").selectOption("en");
 
     check("no console or page errors", problems.length === 0, problems.slice(0, 2).join(" | "));
   } finally {

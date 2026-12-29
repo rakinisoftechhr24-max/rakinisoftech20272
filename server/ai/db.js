@@ -148,8 +148,8 @@ export async function saveDocument(adapter, document, previousHashes = {}) {
     if (collection === "conversations") {
       await replaceCollection(adapter, "ai_conversations", (document.conversations || []).map((entry, index) => ({
         id: rowId("conv", entry, index),
-        params: [rowId("conv", entry, index), entry.collegeId || "unknown", entry.userId || "unknown", timestamp(entry.updatedAt || entry.createdAt), JSON.stringify(entry)],
-      })), "INSERT INTO ai_conversations (id, college_id, user_id, updated_at, data) VALUES ($1, $2, $3, $4, $5::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at");
+        params: [rowId("conv", entry, index), entry.collegeId || "unknown", entry.userId || "unknown", timestamp(entry.updatedAt || entry.createdAt), entry.responseLanguage || null, JSON.stringify(entry)],
+      })), "INSERT INTO ai_conversations (id, college_id, user_id, updated_at, response_language, data) VALUES ($1, $2, $3, $4, $5, $6::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at, response_language = EXCLUDED.response_language");
     }
     if (collection === "progress") {
       await replaceCollection(adapter, "ai_progress", (document.progress || []).map((entry, index) => {
@@ -163,8 +163,8 @@ export async function saveDocument(adapter, document, previousHashes = {}) {
     if (collection === "quizzes") {
       await replaceCollection(adapter, "ai_quizzes", (document.quizzes || []).map((entry, index) => ({
         id: rowId("quiz", entry, index),
-        params: [rowId("quiz", entry, index), entry.collegeId || "unknown", entry.userId || "unknown", timestamp(entry.createdAt), JSON.stringify(entry)],
-      })), "INSERT INTO ai_quizzes (id, college_id, user_id, created_at, data) VALUES ($1, $2, $3, $4, $5::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data");
+        params: [rowId("quiz", entry, index), entry.collegeId || "unknown", entry.userId || "unknown", timestamp(entry.createdAt), entry.language || null, JSON.stringify(entry)],
+      })), "INSERT INTO ai_quizzes (id, college_id, user_id, created_at, language, data) VALUES ($1, $2, $3, $4, $5, $6::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, language = EXCLUDED.language");
     }
     if (collection === "audit") {
       await replaceCollection(adapter, "ai_audit", (document.audit || []).map((entry, index) => ({
@@ -178,9 +178,19 @@ export async function saveDocument(adapter, document, previousHashes = {}) {
         return { key, collegeId, userId: rest.join(":"), profile };
       });
       for (const row of rows) {
+        const preferences = row.profile.languagePreferences ? JSON.stringify(row.profile.languagePreferences) : null;
         await adapter.query(
-          "INSERT INTO ai_profiles (college_id, user_id, updated_at, data) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (college_id, user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at",
-          [row.collegeId, row.userId, timestamp(row.profile.updatedAt || row.profile.createdAt), JSON.stringify(row.profile)],
+          "INSERT INTO ai_profiles (college_id, user_id, updated_at, preferred_language, voice_language, language_proficiency, language_learning_preferences, data) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb) ON CONFLICT (college_id, user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at, preferred_language = EXCLUDED.preferred_language, voice_language = EXCLUDED.voice_language, language_proficiency = EXCLUDED.language_proficiency, language_learning_preferences = EXCLUDED.language_learning_preferences",
+          [
+            row.collegeId,
+            row.userId,
+            timestamp(row.profile.updatedAt || row.profile.createdAt),
+            row.profile.preferredLanguage || "en",
+            row.profile.voiceLanguage || row.profile.preferredLanguage || "en",
+            row.profile.languageProficiency || null,
+            preferences,
+            JSON.stringify(row.profile),
+          ],
         );
       }
       const keep = rows.map((row) => `${row.collegeId}:${row.userId}`);

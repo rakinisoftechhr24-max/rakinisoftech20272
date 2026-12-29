@@ -75,3 +75,14 @@ CREATE TABLE IF NOT EXISTS ai_schema_migrations (
   id text PRIMARY KEY,
   applied_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Multilingual teaching columns. They are promoted out of `data` so a report can
+-- group students by teaching language without parsing JSON. ADD COLUMN IF NOT
+-- EXISTS keeps an existing database intact on upgrade.
+ALTER TABLE ai_profiles ADD COLUMN IF NOT EXISTS preferred_language text;
+ALTER TABLE ai_profiles ADD COLUMN IF NOT EXISTS voice_language text;
+ALTER TABLE ai_profiles ADD COLUMN IF NOT EXISTS language_proficiency text;
+ALTER TABLE ai_profiles ADD COLUMN IF NOT EXISTS language_learning_preferences jsonb;
+ALTER TABLE ai_conversations ADD COLUMN IF NOT EXISTS response_language text;
+ALTER TABLE ai_quizzes ADD COLUMN IF NOT EXISTS language text;
+CREATE INDEX IF NOT EXISTS ai_profiles_language_idx ON ai_profiles (preferred_language);

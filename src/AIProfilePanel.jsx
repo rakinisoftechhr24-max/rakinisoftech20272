@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Loader2, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { LANGUAGES, PROFICIENCY } from "./languages";
 
 const LEVELS = [
   ["school", "School (up to Class 10)"],
@@ -19,6 +20,10 @@ const ACCOMMODATIONS = [
 const EMPTY = {
   level: "school",
   language: "en",
+  preferredLanguage: "en",
+  voiceLanguage: "en",
+  languageProficiency: "comfortable",
+  languagePreferences: { keepEnglishTerms: true, script: "native", pace: "normal" },
   goals: "",
   age: "",
   grade: "",
@@ -44,6 +49,10 @@ export default function AIProfilePanel({ api, subjects = [], onToast, onSaved })
         setForm({
           level: profile.level || "school",
           language: profile.language || "en",
+          preferredLanguage: profile.preferredLanguage || "en",
+          voiceLanguage: profile.voiceLanguage || profile.preferredLanguage || "en",
+          languageProficiency: profile.languageProficiency || "comfortable",
+          languagePreferences: profile.languagePreferences || { keepEnglishTerms: true, script: "native", pace: "normal" },
           goals: profile.goals || "",
           age: profile.age ?? "",
           grade: profile.grade || "",
@@ -127,6 +136,51 @@ export default function AIProfilePanel({ api, subjects = [], onToast, onSaved })
         <select value={form.level} onChange={(event) => update("level", event.target.value)}>
           {LEVELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
+      </label>
+
+      <span className="ai-eyebrow">Teaching language</span>
+      <p className="ai-hint">Every subject teacher answers in this language. You can still ask in another language or mix two.</p>
+      <div className="ai-field-row">
+        <label>
+          Answer language
+          <select
+            value={form.preferredLanguage}
+            lang={form.preferredLanguage}
+            onChange={(event) => update("preferredLanguage", event.target.value)}
+          >
+            {LANGUAGES.map((language) => (
+              <option key={language.id} value={language.id} lang={language.id}>
+                {language.id === "en" ? language.label : `${language.native} — ${language.label}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Voice language
+          <select value={form.voiceLanguage} onChange={(event) => update("voiceLanguage", event.target.value)}>
+            {LANGUAGES.map((language) => (
+              <option key={language.id} value={language.id} lang={language.id}>
+                {language.id === "en" ? language.label : `${language.native} — ${language.label}`}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <label>
+        Language level
+        <select value={form.languageProficiency} onChange={(event) => update("languageProficiency", event.target.value)}>
+          {PROFICIENCY.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+        </select>
+      </label>
+
+      <label className="ai-check">
+        <input
+          type="checkbox"
+          checked={Boolean(form.languagePreferences?.keepEnglishTerms)}
+          onChange={(event) => update("languagePreferences", { ...form.languagePreferences, keepEnglishTerms: event.target.checked })}
+        />
+        Keep the English technical term next to the regional word
       </label>
 
       <div className="ai-field-row">

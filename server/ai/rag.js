@@ -2,6 +2,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { embedTexts } from "./providers.js";
 import { read, mutate } from "./store.js";
 import { tokenize } from "./classifier.js";
+import { pickLanguage } from "./lang/pick.js";
 
 const VECTOR_DIM = 256;
 const CHUNK_CHARS = 900;
@@ -41,8 +42,9 @@ function cosine(a, b) {
   return dot;
 }
 
+// The danda ends a sentence in Devanagari and Bengali, so it is a boundary too.
 function splitSentences(text) {
-  return text.match(/[^.!?]+[.!?]*\s*/g) || [text];
+  return text.match(/[^.!?\u0964\u0965]+[.!?\u0964\u0965]*\s*/g) || [text];
 }
 
 function chunkText(text, { heading } = {}) {
@@ -80,6 +82,14 @@ function checksum(pages) {
   return hash.digest("hex").slice(0, 32);
 }
 
+// Which language a document is written in, read from the first few thousand
+// characters. Latin script defaults to English; the Indic ranges name themselves.
+function detectDocumentLanguage(pages) {
+  const sample = pages.map((page) => String(page.text || "")).join(" ").slice(0, 4000);
+  const picked = pickLanguage(sample);
+  return { language: picked.language || "en", script: picked.script || "Latin" };
+}
+
 export async function ingestDocument({ collegeId, userId, title, sourceType = "text", pages, shared = false, metadata = {} }) {
   if (!Array.isArray(pages) || pages.length === 0) {
     const error = new Error("The document has no readable text.");
@@ -105,6 +115,7 @@ export async function ingestDocument({ collegeId, userId, title, sourceType = "t
     throw error;
   }
 
+  const detected = detectDocumentLanguage(pages);
   const providerVectors = await embedTexts(chunks.map((chunk) => chunk.text));
   const record = {
     id: randomUUID(),
@@ -119,7 +130,10 @@ export async function ingestDocument({ collegeId, userId, title, sourceType = "t
     metadata: {
       subject: metadata.subject || null,
       level: metadata.level || null,
-      language: metadata.language || "en",
+      // The document's own script decides its language when the uploader did not say,
+      // so an uploaded Marathi chapter is indexed and cited as Marathi.
+      language: metadata.language || detected.language,
+      script: metadata.language ? null : detected.script,
       tags: Array.isArray(metadata.tags) ? metadata.tags.slice(0, 12).map((tag) => String(tag).slice(0, 40)) : [],
       extractor: metadata.extractor || sourceType,
       ocrConfidence: typeof metadata.ocrConfidence === "number" ? metadata.ocrConfidence : null,

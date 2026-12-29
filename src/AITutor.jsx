@@ -9,6 +9,7 @@ import { MathBlock, RichText } from "./aiRichText";
 import AIProfilePanel from "./AIProfilePanel";
 import AITeacherStudio from "./AITeacherStudio";
 import { useSpeech } from "./useSpeech";
+import { LANGUAGES, languageOf } from "./languages";
 import "./aiTutor.css";
 
 const AGENT_ICONS = {
@@ -376,10 +377,15 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [view, setView] = useState("tutor");
   const [readAloud, setReadAloud] = useState(false);
+  // "auto" means: let the server use the saved preference, then the question's own
+  // language. A concrete id is an explicit override for this conversation.
+  const [language, setLanguage] = useState("auto");
+  const [spokenLanguage, setSpokenLanguage] = useState("en");
   const endRef = useRef(null);
   const abortRef = useRef(null);
   const notify = useCallback((message) => onToast?.(message), [onToast]);
-  const speech = useSpeech({ onText: (text) => setQuestion(text), onError: notify });
+  // Dictation and reading follow the chosen teaching language, not the app locale.
+  const speech = useSpeech({ language: languageOf(spokenLanguage).locale, onText: (text) => setQuestion(text), onError: notify });
   const speakRef = useRef(readAloud);
   speakRef.current = readAloud;
 
@@ -404,10 +410,15 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
     let active = true;
     (async () => {
       try {
-        const [statusPayload, catalogPayload] = await Promise.all([api.status(), api.agents()]);
+        const [statusPayload, catalogPayload, profilePayload] = await Promise.all([api.status(), api.agents(), api.profile()]);
         if (!active) return;
         setStatus(statusPayload);
         setCatalog(catalogPayload);
+        const saved = profilePayload?.profile?.preferredLanguage;
+        if (saved) {
+          setSpokenLanguage(saved);
+          if (saved !== "en") setLanguage(saved);
+        }
       } catch (error) {
         if (active) notify(error.message);
       }
@@ -424,6 +435,19 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
   const lastMeta = useMemo(() => [...messages].reverse().find((message) => message.meta)?.meta || null, [messages]);
   const canTeach = ["teacher", "admin"].includes(String(role || "").toLowerCase());
 
+  // Switching language mid-conversation keeps the thread: only the answer language
+  // changes, and the choice is saved to the profile so the next session starts there.
+  const changeLanguage = async (next) => {
+    setLanguage(next);
+    if (next === "auto") return;
+    setSpokenLanguage(next);
+    try {
+      await api.saveProfile({ preferredLanguage: next, voiceLanguage: next });
+    } catch (error) {
+      notify(error.message);
+    }
+  };
+
   const ask = async (text) => {
     const prompt = (text ?? question).trim();
     if (!prompt || busy) return;
@@ -438,6 +462,7 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
         question: prompt,
         mode,
         conversationId,
+        language: language === "auto" ? undefined : language,
         signal: controller.signal,
         onToken: (token) => {
           answerText += token;
@@ -450,6 +475,7 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
         },
       });
       if (final?.conversationId) setConversationId(final.conversationId);
+      if (final?.meta?.language) setSpokenLanguage(final.meta.language);
       if (speakRef.current && answerText) speech.speak(answerText);
       setMessages((current) => {
         const next = [...current];
@@ -511,6 +537,18 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
           <span className={`ai-provider ai-provider-${status?.configured ? "live" : "notes"}`}>
             {status?.configured ? `Model: ${status.model}` : "Verified notes mode"}
           </span>
+          <select
+            className="ai-select ai-lang-select"
+            value={language}
+            onChange={(event) => changeLanguage(event.target.value)}
+            aria-label="Teaching language"
+            title="Language the teacher answers in"
+          >
+            <option value="auto">Auto — detect from my question</option>
+            {LANGUAGES.map((entry) => (
+              <option key={entry.id} value={entry.id}>{entry.id === "en" ? entry.label : `${entry.native} · ${entry.label}`}</option>
+            ))}
+          </select>
           <select className="ai-select" value={mode} onChange={(event) => setMode(event.target.value)} aria-label="Teaching mode">
             {catalog.modes.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
           </select>
@@ -556,6 +594,12 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
                 <p>{status?.configured
                   ? "Your answers cite the verified notes and any document you upload."
                   : "No language model is connected, so answers come from Rakini's verified notes, the symbolic maths engine and your uploaded documents."}</p>
+                <p className="ai-empty-lang">
+                  Answer language: <strong lang={spokenLanguage}>{language === "auto" ? `Auto · ${languageOf(spokenLanguage).native}` : languageOf(language).native}</strong>
+                  {language === "auto"
+                    ? " — ask in any of the nine languages, or mix two, and the teacher answers in the language of your question."
+                    : " — the teacher answers in this language; switch above at any time."}
+                </p>
                 <div className="ai-suggestions">
                   {SUGGESTIONS.map((suggestion) => (
                     <button key={suggestion} onClick={() => ask(suggestion)}>{suggestion}</button>
@@ -570,12 +614,23 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
                   {message.role === "assistant" ? <Sparkles size={14} /> : <span className="ai-avatar">{student?.initials || teacher?.initials || "You"}</span>}
                   <strong>{message.role === "assistant" ? "AI Teacher" : "You"}</strong>
                   {message.meta && <ConfidenceBadge meta={message.meta} />}
+                  {message.meta?.languageInfo && (
+                    <span className="ai-lang-chip" title={`Detected ${languageOf(message.meta.languageInfo.detected).label}; answered in ${languageOf(message.meta.language).label}`}>
+                      {languageOf(message.meta.language).native}
+                      {message.meta.languageInfo.detected !== message.meta.language
+                        ? ` · from ${languageOf(message.meta.languageInfo.detected).label}`
+                        : ""}
+                      {message.meta.languageQuality === "curated" ? " · written" : message.meta.languageQuality === "composed" ? " · formula-led" : ""}
+                    </span>
+                  )}
                 </div>
                 {message.role === "assistant"
                   ? message.content
                     ? (
                       <>
-                        <RichText text={message.content} />
+                        <div lang={message.meta?.language || (language === "auto" ? spokenLanguage : language)}>
+                          <RichText text={message.content} />
+                        </div>
                         {message.meta?.diagram?.svg && (
                           <figure className="ai-diagram">
                             <div dangerouslySetInnerHTML={{ __html: message.meta.diagram.svg }} />

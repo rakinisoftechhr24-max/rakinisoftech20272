@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // Speech in and out for the tutor. Dictation uses the browser engine when it exists
 // and falls back to the server's transcription endpoint; reading answers aloud uses
 // the system voice so it costs nothing and works offline.
-export function useSpeech({ language = "en-IN", onText, onError } = {}) {
+export function useSpeech({ language = "en-IN", voiceName = null, onText, onError } = {}) {
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [voices, setVoices] = useState([]);
   const recognitionRef = useRef(null);
   const synthRef = useRef(null);
   const textHandler = useRef(onText);
@@ -17,6 +18,20 @@ export function useSpeech({ language = "en-IN", onText, onError } = {}) {
   const recognitionSupported = typeof window !== "undefined"
     && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
   const synthSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+
+  // Device voices arrive asynchronously in most browsers, so the list is read twice:
+  // once now and once on the voiceschanged event.
+  useEffect(() => {
+    if (!synthSupported) return undefined;
+    const read = () => {
+      const prefix = String(language).split("-")[0];
+      const all = window.speechSynthesis.getVoices() || [];
+      setVoices(all.filter((voice) => String(voice.lang || "").toLowerCase().startsWith(prefix)));
+    };
+    read();
+    window.speechSynthesis.addEventListener?.("voiceschanged", read);
+    return () => window.speechSynthesis.removeEventListener?.("voiceschanged", read);
+  }, [language, synthSupported]);
 
   useEffect(() => () => {
     recognitionRef.current?.abort?.();
@@ -74,13 +89,17 @@ export function useSpeech({ language = "en-IN", onText, onError } = {}) {
     );
     utterance.lang = language;
     utterance.rate = 1;
+    const chosen = voiceName
+      ? (window.speechSynthesis.getVoices() || []).find((voice) => voice.name === voiceName)
+      : (window.speechSynthesis.getVoices() || []).find((voice) => String(voice.lang || "").toLowerCase().startsWith(String(language).split("-")[0]));
+    if (chosen) utterance.voice = chosen;
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
     synthRef.current = utterance;
     window.speechSynthesis.speak(utterance);
     setSpeaking(true);
     return true;
-  }, [language, synthSupported]);
+  }, [language, voiceName, synthSupported]);
 
   const cancel = useCallback(() => {
     stopListening();
@@ -92,6 +111,7 @@ export function useSpeech({ language = "en-IN", onText, onError } = {}) {
     synthSupported,
     listening,
     speaking,
+    voices,
     startListening,
     stopListening,
     speak,

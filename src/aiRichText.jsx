@@ -69,9 +69,14 @@ export function RichText({ text }) {
       flushList();
       continue;
     }
-    if (/^\$\$.+\$\$$/.test(line.trim())) {
+    // A display formula may be followed by a short note on the same line, so the
+    // trailing text is rendered after the formula instead of breaking the match.
+    const display = line.trim().match(/^\$\$(.+?)\$\$\s*(.*)$/);
+    if (display) {
       flushList();
-      blocks.push(<div key={`display-${key}`} className="ai-display-math"><MathBlock expression={line.trim().slice(2, -2)} display /></div>);
+      blocks.push(<div key={`display-${key}`} className="ai-display-math"><MathBlock expression={display[1]} display /></div>);
+      const note = display[2].replace(/^[—–-]\s*/, "");
+      if (note) blocks.push(<p key={`display-note-${key}`}><Inline text={note} /></p>);
       key += 1;
       continue;
     }

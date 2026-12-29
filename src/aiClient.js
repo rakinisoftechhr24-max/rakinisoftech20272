@@ -35,6 +35,8 @@ export function createAiApi({ role, teacher, student, auth }) {
     verify: (body) => request("/verify", { method: "POST", body: JSON.stringify(body) }),
     diagram: (body) => request("/diagram", { method: "POST", body: JSON.stringify(body) }),
     speech: (body) => request("/speech", { method: "POST", body: JSON.stringify(body) }),
+    languages: () => request("/languages"),
+    detectLanguage: (question) => request("/language/detect", { method: "POST", body: JSON.stringify({ question }) }),
     securityMatrix: () => request("/security/matrix"),
     audit: (limit = 100) => request(`/audit?limit=${limit}`),
     exportData: () => request("/privacy/export"),

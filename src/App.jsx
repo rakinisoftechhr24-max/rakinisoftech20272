@@ -24,6 +24,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Globe2,
   Trash2,
   UserRoundPlus,
   UsersRound,
@@ -36,6 +37,8 @@ import {
   TeacherClassroomPage,
 } from "./Classroom.jsx";
 import StudentNotebooks from "./StudentNotebooks.jsx";
+import { createAiApi } from "./aiClient";
+import { LANGUAGES as LANGS } from "./languages";
 import Assignments from "./Assignments.jsx";
 import { StudentDigitalLibrary, TeacherDigitalLibrary } from "./DigitalLibrary.jsx";
 import { sampleTeacherResources } from "./digitalLibraryData.js";
@@ -1042,7 +1045,39 @@ function TeacherClassesPage({ teacher, students, teachers, onBack }) {
   );
 }
 
-function StudentDashboard({ date, student, onNavigate, meeting, sharedNotes, onJoinMeeting }) {
+// The dashboard carries the language choice as well as the tutor, so a student can
+// set their teaching language before asking anything.
+function StudentLanguageStrip({ student, auth, onNavigate }) {
+  const [preferred, setPreferred] = useState("");
+  const api = useMemo(() => createAiApi({ role: "Student", student, auth }), [student, auth]);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .profile()
+      .then((payload) => { if (!cancelled) setPreferred(payload.profile?.preferredLanguage || "en"); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [api]);
+  const choose = async (id) => {
+    setPreferred(id);
+    await api.saveProfile({ preferredLanguage: id, voiceLanguage: id }).catch(() => {});
+    onNavigate("AI Tutor");
+  };
+  return (
+    <section className="student-language-strip">
+      <div className="student-language-copy"><Globe2 size={17} /><span><strong>Learn in your language</strong><small>Answers, notes and practice in nine languages.</small></span></div>
+      <div className="student-language-chips">
+        {LANGS.map((lang) => (
+          <button key={lang.id} className={preferred === lang.id ? "language-chip active" : "language-chip"} lang={lang.id} onClick={() => choose(lang.id)}>
+            <span>{lang.native}</span>{lang.native !== lang.label && <small>{lang.label}</small>}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function StudentDashboard({ date, student, auth, onNavigate, meeting, sharedNotes, onJoinMeeting }) {
   return (
     <div className="portal-page">
       <div className="page-heading">
@@ -1074,6 +1109,7 @@ function StudentDashboard({ date, student, onNavigate, meeting, sharedNotes, onJ
           <button className="student-upcoming" onClick={() => onNavigate("Exams")}><span className="upcoming-date upcoming-exam"><strong>24</strong><small>JUN</small></span><span><strong>Mathematics exam</strong><small>Assessment · Exam hall</small></span><ChevronRight size={15} /></button>
         </section>
       </div>
+      <StudentLanguageStrip student={student} auth={auth} onNavigate={onNavigate} />
       <button className="portal-ai-banner student-ai-banner" onClick={() => onNavigate("AI Tutor")}><span className="portal-ai-icon"><Sparkles size={18} /></span><span><strong>Need a little help? Ask AI Tutor</strong><small>Explore guided study support with institution-approved learning materials.</small></span><ArrowRight size={17} /></button>
       <button className="student-notebook-cta" onClick={() => onNavigate("My Digital Notebooks")}><BookOpen size={16} /><span><strong>Open My Digital Notebooks</strong><small>Continue your subject-wise notes, online or offline.</small></span><ArrowRight size={14} /></button>
     </div>
@@ -1954,7 +1990,7 @@ export default function App() {
             activePage === homePage
               ? activeRole === "Teacher"
               ? <TeacherDashboard date={today} teacher={currentTeacher} students={students} onNavigate={navigate} />
-              : <StudentDashboard date={today} student={currentStudent} meeting={meetingSession} sharedNotes={sharedNotes} onNavigate={navigate} onJoinMeeting={() => joinMeeting()} />
+              : <StudentDashboard date={today} student={currentStudent} auth={auth} meeting={meetingSession} sharedNotes={sharedNotes} onNavigate={navigate} onJoinMeeting={() => joinMeeting()} />
               : activeRole === "Student" && activePage === "My Digital Notebooks"
                 ? <StudentNotebooks sharedNotes={sharedNotes} initialSubject={notebookTarget} onOpenSharedNotes={() => navigate("Smart Classroom")} />
                 : <RoleModulePage role={activeRole} name={activePage} onBack={() => navigate(homePage)} onNavigate={navigate} />

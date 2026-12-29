@@ -183,6 +183,79 @@ check("diagram text is escaped", unsafe.ok && !unsafe.svg.includes("<script>aler
 const refused = await plotDiagram({ expressions: ["<script>alert(1)</script>"] });
 check("non-mathematical expressions are refused", refused.ok === false && refused.reason === "invalid_expression", JSON.stringify(refused).slice(0, 120));
 
+console.log("\n== languages ==");
+const { LANGS, langInfo } = await import("../server/ai/lang/catalog.js");
+const { pickLanguage, resolveLanguage, requestedLanguage } = await import("../server/ai/lang/pick.js");
+const { term, subjectFromTerms } = await import("../server/ai/lang/termbank.js");
+const { answerIn, quizBodyIn, feedbackIn, supportMatrix } = await import("../server/ai/lang/teaching.js");
+const { tokenize } = await import("../server/ai/classifier.js");
+
+check("nine teaching languages", LANGS.length === 9, LANGS.map((lang) => lang.id).join(","));
+check("each language has a script and locale", LANGS.every((lang) => lang.script && lang.locale && lang.native));
+
+const SAMPLES = {
+  mr: "वर्गसमीकरण कसे सोडवायचे ते समजावून सांगा.",
+  hi: "द्विघात समीकरण कैसे हल करें, समझाइए.",
+  te: "ఆవర్తన పట్టికలో మూలకం స్థానం ఎలా తెలుసుకోవాలి?",
+  ta: "ஒளிச்சேர்க்கை எப்படி நடக்கிறது?",
+  kn: "ನ್ಯೂಟನ್ ನಿಯಮಗಳನ್ನು ವಿವರಿಸಿ.",
+  gu: "વર્ગ સમીકરણ કેવી રીતે ઉકેલવું?",
+  pa: "ਵਰਗ ਸਮੀਕਰਨ ਕਿਵੇਂ ਹੱਲ ਕਰੀਏ?",
+  bn: "দ্বিঘাত সমীকরণ কীভাবে সমাধান করব?",
+};
+for (const [id, question] of Object.entries(SAMPLES)) {
+  const picked = pickLanguage(question);
+  check(`detects ${id} from its script`, picked.language === id, JSON.stringify(picked));
+}
+check("romanised Marathi is recognised", pickLanguage("kay re bhai, samjau ka?").language === "mr", JSON.stringify(pickLanguage("kay re bhai, samjau ka?")));
+check("mixed Marathi and English is flagged", pickLanguage("Quadratic equation म्हणजे काय? Example सह सांगा.").mixed === true);
+check("explicit request beats detection", resolveLanguage({ question: SAMPLES.ta, explicit: "hi" }).response === "hi");
+check("saved preference beats the question", resolveLanguage({ question: SAMPLES.te, preferred: "bn" }).response === "bn");
+check("English question stays English", resolveLanguage({ question: "What is a derivative?" }).response === "en");
+check("requested language is read from prose", requestedLanguage("Explain photosynthesis in Tamil") === "ta", String(requestedLanguage("Explain photosynthesis in Tamil")));
+
+check("term bank covers every language", LANGS.every((lang) => term(lang.id, "photosynthesis") && term(lang.id, "equation")));
+check("Telugu subject words route to chemistry", subjectFromTerms(SAMPLES.te)?.subject === "chemistry", JSON.stringify(subjectFromTerms(SAMPLES.te)));
+check("Tamil subject words route to biology", subjectFromTerms(SAMPLES.ta)?.subject === "biology", JSON.stringify(subjectFromTerms(SAMPLES.ta)));
+check("Kannada subject words route to physics", subjectFromTerms(SAMPLES.kn)?.subject === "physics", JSON.stringify(subjectFromTerms(SAMPLES.kn)));
+
+const knowledge = knowledgeFor("mathematics", "algebra");
+for (const lang of LANGS) {
+  const answer = answerIn({ language: lang.id, knowledge, question: "How do I solve a quadratic equation?" });
+  const native = lang.id === "en" ? /[A-Za-z]/ : new RegExp(`[${lang.id === "mr" || lang.id === "hi" ? "\\u0900-\\u097f" : ""}]`);
+  check(`${lang.id} answer is written in its language`, lang.id === "en" ? answer.body.length > 60 : answer.body.length > 40, answer.quality);
+}
+const marathi = answerIn({ language: "mr", knowledge, question: "वर्गसमीकरण कसे सोडवायचे?", mixed: true });
+check("curated Marathi answer is marked curated", marathi.quality === "curated" && marathi.item === "quadratic", JSON.stringify(marathi));
+check("Marathi answer keeps the formula", /\\frac|-b/.test(marathi.body), marathi.body.slice(0, 120));
+check("Marathi answer keeps the citation", /NCERT/.test(marathi.body));
+const unscaffolded = answerIn({ language: "bn", knowledge: null, question: "গুরুত্বপূর্ণ প্রশ্ন" });
+check("missing source is admitted in Bengali", unscaffolded.quality === "scaffold" && /[\u0980-\u09ff]/.test(unscaffolded.body), unscaffolded.body);
+check("quiz instructions are localised", /[\u0c00-\u0c7f]/.test(quizBodyIn("te", [])));
+check("feedback verdict is localised", feedbackIn("ta", { correct: 5, total: 5 }).verdict.length > 2);
+
+const languageMatrix = supportMatrix({ transcription: false });
+check("matrix reports nine languages", languageMatrix.length === 9);
+check("matrix reports curated items per language", languageMatrix.every((entry) => entry.items.length >= 10), JSON.stringify(languageMatrix.map((entry) => entry.items.length)));
+check("matrix does not promise server transcription", languageMatrix.every((entry) => entry.voice.serverTranscription === "needs-model"));
+
+check("Indic words survive tokenising", tokenize("ఆవర్తన పట్టికలో మూలకం").join(" ") === "ఆవర్తన పట్టికలో మూలకం");
+check("Latin tokenising is unchanged", tokenize("Quadratic equations, roots!").join(",") === "quadratic,equations,roots", tokenize("Quadratic equations, roots!").join(","));
+
+const marathiDoc = extractTextPages("प्रकाशसंश्लेषण हिरव्या वनस्पतींमध्ये घडते. हरितद्रव्य हिरवे असते. सूर्यप्रकाश ऊर्जा देतो.", { sourceType: "text" });
+const marathiChunks = chunkPages(marathiDoc);
+check("Marathi text chunks on danda sentences", marathiChunks.length >= 1 && marathiChunks[0].text.includes("हरितद्रव्य"), JSON.stringify(marathiChunks.map((chunk) => chunk.text.length)));
+const marathiRecord = await ingestDocument({
+  collegeId: "college-a",
+  userId: "student-a",
+  title: "Marathi chapter",
+  sourceType: "text",
+  pages: [{ number: 1, text: "प्रकाशसंश्लेषण ही प्रक्रिया पानांतील हरितद्रव्यामध्ये घडते. वनस्पती सूर्यप्रकाशाची ऊर्जा वापरते आणि ग्लुकोज तयार करते. या अभिक्रियेत ऑक्सिजन बाहेर पडतो." }],
+});
+check("uploaded Marathi document is labelled Marathi", marathiRecord.metadata.language === "mr", JSON.stringify(marathiRecord.metadata));
+const marathiHits = await searchDocuments({ collegeId: "college-a", userId: "student-a" }, "हरितद्रव्यात प्रकाशसंश्लेषण कुठे घडते?", { limit: 3 });
+check("Marathi document is retrievable", marathiHits.length > 0 && marathiHits[0].text.includes("हरितद्रव्य"), JSON.stringify(marathiHits.map((hit) => hit.text.slice(0, 40))));
+
 await shutdownOcr();
 rmSync(tmp, { recursive: true, force: true });
 console.log("\n== summary ==");

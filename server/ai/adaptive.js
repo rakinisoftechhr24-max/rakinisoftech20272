@@ -2,6 +2,7 @@
 // the same question must always produce the same depth and pacing, so a teacher can
 // explain why the tutor answered the way it did.
 import { LEVELS } from "./taxonomy.js";
+import { LANG_IDS, isLang } from "./lang/catalog.js";
 
 const LEVEL_IDS = new Set(LEVELS.map((level) => level.id));
 
@@ -22,10 +23,16 @@ export const ACCOMMODATIONS = {
 
 export const ACCOMMODATION_IDS = Object.keys(ACCOMMODATIONS);
 
+const PROFICIENCY = ["beginner", "school", "comfortable", "fluent"];
+
 export function defaultProfile() {
   return {
     level: "school",
     language: "en",
+    preferredLanguage: "en",
+    voiceLanguage: "en",
+    languageProficiency: "comfortable",
+    languagePreferences: { keepEnglishTerms: true, script: "native", pace: "normal" },
     goals: "",
     age: null,
     grade: "",
@@ -64,6 +71,21 @@ export function sanitizeProfilePatch(patch, current = defaultProfile()) {
 
   if (LEVEL_IDS.has(patch.level)) next.level = patch.level;
   if (typeof patch.language === "string" && patch.language.trim()) next.language = patch.language.trim().slice(0, 8);
+
+  // Teaching language: only the nine supported languages are stored, and the voice
+  // language follows the teaching language unless the student picks a different one.
+  if (isLang(patch.preferredLanguage)) next.preferredLanguage = String(patch.preferredLanguage).toLowerCase();
+  if (isLang(patch.voiceLanguage)) next.voiceLanguage = String(patch.voiceLanguage).toLowerCase();
+  if (PROFICIENCY.includes(patch.languageProficiency)) next.languageProficiency = patch.languageProficiency;
+  if (patch.languagePreferences && typeof patch.languagePreferences === "object") {
+    const current = next.languagePreferences || {};
+    const keepEnglishTerms = typeof patch.languagePreferences.keepEnglishTerms === "boolean"
+      ? patch.languagePreferences.keepEnglishTerms
+      : current.keepEnglishTerms;
+    const script = ["native", "roman"].includes(patch.languagePreferences.script) ? patch.languagePreferences.script : current.script;
+    const pace = ["slow", "normal", "fast"].includes(patch.languagePreferences.pace) ? patch.languagePreferences.pace : current.pace;
+    next.languagePreferences = { keepEnglishTerms: Boolean(keepEnglishTerms), script, pace };
+  }
   if (typeof patch.goals === "string") next.goals = patch.goals.trim().slice(0, 500);
   if (typeof patch.grade === "string") next.grade = patch.grade.trim().slice(0, 24);
   if (typeof patch.curriculum === "string") next.curriculum = patch.curriculum.trim().slice(0, 60);

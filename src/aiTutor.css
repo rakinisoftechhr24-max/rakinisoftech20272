@@ -193,3 +193,98 @@
 .ai-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
 .ai-table th, .ai-table td { padding: 6px 8px; border-bottom: 1px solid #f1effb; text-align: left; color: #4b4d67; }
 .ai-studio-saved ul { margin: 6px 0 0; padding-left: 16px; color: #6a6c85; font-size: 12px; }
+
+/* Script-specific stacks. The lang attribute carries the language on every answer,
+   so the browser picks a face that has the glyphs and, for Indic scripts, the
+   conjunct and matra rules that Latin fallbacks get wrong. */
+:lang(mr), :lang(hi), [lang="mr"], [lang="hi"] {
+  font-family: "Noto Sans Devanagari", "Nirmala UI", "Mangal", "Devanagari Sangam MN", sans-serif;
+}
+:lang(te), [lang="te"] {
+  font-family: "Noto Sans Telugu", "Nirmala UI", "Gautami", "Telugu Sangam MN", sans-serif;
+}
+:lang(ta), [lang="ta"] {
+  font-family: "Noto Sans Tamil", "Nirmala UI", "Latha", "Tamil Sangam MN", sans-serif;
+}
+:lang(kn), [lang="kn"] {
+  font-family: "Noto Sans Kannada", "Nirmala UI", "Tunga", "Kannada Sangam MN", sans-serif;
+}
+:lang(gu), [lang="gu"] {
+  font-family: "Noto Sans Gujarati", "Nirmala UI", "Shruti", "Gujarati Sangam MN", sans-serif;
+}
+:lang(pa), [lang="pa"] {
+  font-family: "Noto Sans Gurmukhi", "Nirmala UI", "Mukti", "Gurmukhi MN", sans-serif;
+}
+:lang(bn), [lang="bn"] {
+  font-family: "Noto Sans Bengali", "Nirmala UI", "Vrinda", "Bangla Sangam MN", sans-serif;
+}
+
+.ai-lang-select { min-width: 190px; }
+
+.ai-lang-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  white-space: nowrap;
+}
+
+.ai-empty-lang { font-size: 13px; color: #475569; }
+
+.ai-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.ai-check input { width: auto; }
+
+/* Indic scripts need a little more line height than Latin at the same size. */
+:lang(mr) .ai-rich, :lang(hi) .ai-rich, :lang(te) .ai-rich, :lang(ta) .ai-rich,
+:lang(kn) .ai-rich, :lang(gu) .ai-rich, :lang(pa) .ai-rich, :lang(bn) .ai-rich,
+.ai-rich:lang(mr), .ai-rich:lang(hi), .ai-rich:lang(te), .ai-rich:lang(ta),
+.ai-rich:lang(kn), .ai-rich:lang(gu), .ai-rich:lang(pa), .ai-rich:lang(bn) {
+  line-height: 1.85;
+}
+
+@media (max-width: 720px) {
+  .ai-lang-select { min-width: 0; width: 100%; }
+  .ai-header-actions { flex-wrap: wrap; }
+}
+
+/* Answer bodies and the student's own question need the script faces too: the
+   headings and bubbles set a Latin-only family, which shows boxes for Devanagari,
+   Telugu, Tamil, Kannada, Gujarati, Gurmukhi and Bengali text. The lang-scoped rules
+   outrank the component rules, and KaTeX spans are left alone. */
+.ai-rich, .ai-rich h1, .ai-rich h2, .ai-rich h3, .ai-rich h4, .ai-rich p, .ai-rich li,
+.ai-rich blockquote, .ai-rich td, .ai-rich th, .ai-question, .ai-empty-lang,
+.ai-message-head strong, .ai-composer textarea, .ai-select, .ai-lang-chip {
+  font-family: "DM Sans", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil",
+    "Noto Sans Kannada", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Bengali", sans-serif;
+}
+
+[lang="mr"] :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, strong, em, td, th),
+[lang="hi"] :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, strong, em, td, th) {
+  font-family: "Noto Sans Devanagari", "Nirmala UI", "Mangal", sans-serif;
+}
+[lang="te"] :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, strong, em, td, th) {
+  font-family: "Noto Sans Telugu", "Nirmala UI", "Gautami", sans-serif;
+}
+[lang="ta"] :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, strong, em, td, th) {
+  font-family: "Noto Sans Tamil", "Nirmala UI", "Latha", sans-serif;
+}
+[lang="kn"] :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, strong, em, td, th) {
+  font-family: "Noto Sans Kannada", "Nirmala UI", "Tunga", sans-serif;
+}
+[lang="gu"] :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, strong, em, td, th) {
+  font-family: "Noto Sans Gujarati", "Nirmala UI", "Shruti", sans-serif;
+}
+[lang="pa"] :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, strong, em, td, th) {
+  font-family: "Noto Sans Gurmukhi", "Nirmala UI", "Mukti", sans-serif;
+}
+[lang="bn"] :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, strong, em, td, th) {
+  font-family: "Noto Sans Bengali", "Nirmala UI", "Vrinda", sans-serif;
+}

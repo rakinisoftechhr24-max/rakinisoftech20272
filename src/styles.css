@@ -1,7 +1,14 @@
 @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap");
+/* One Noto face per teaching script, so Marathi, Telugu, Tamil, Kannada, Gujarati,
+   Punjabi and Bengali text renders with correct conjuncts instead of tofu. If the
+   font service is unreachable the stack falls back to the platform faces below. */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600&family=Noto+Sans+Telugu:wght@400;600&family=Noto+Sans+Tamil:wght@400;600&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Gujarati:wght@400;600&family=Noto+Sans+Gurmukhi:wght@400;600&family=Noto+Sans+Bengali:wght@400;600&display=swap");
 
 :root {
-  font-family: "DM Sans", sans-serif;
+  /* The Noto faces sit after the Latin face so every script in the app — headings,
+     questions, answers, buttons — has a glyph source, not just the answer body. */
+  font-family: "DM Sans", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil",
+    "Noto Sans Kannada", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Bengali", sans-serif;
   color: #24263a;
   background: #f7f8fb;
   font-synthesis: none;
@@ -277,6 +284,17 @@ td { height: 45px; padding: 7px 13px; border-top: 1px solid #f1f1f5; color: #646
 .upcoming-date small { color: inherit; font-size: 7px; }
 .upcoming-today { color: #4a9b79; background: #eaf7ef; }
 .upcoming-exam { color: #ca8951; background: #fff2e7; }
+.student-language-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 13px 15px; margin-bottom: 12px; border: 1px solid #e8e7f5; border-radius: 10px; background: #fbfaff; }
+.student-language-copy { display: flex; align-items: center; gap: 9px; color: #6d69ca; }
+.student-language-copy > span { display: flex; flex-direction: column; gap: 3px; }
+.student-language-copy strong { color: #41475a; font-size: 10px; }
+.student-language-copy small { color: #9092a4; font-size: 8px; }
+.student-language-chips { display: flex; flex: 1; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.language-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid #e6e4f6; border-radius: 999px; color: #5d5a9c; background: #fff; font-size: 10px; }
+.language-chip small { color: #a3a4b4; font-size: 8px; }
+.language-chip:hover { border-color: #cbc7ee; background: #f6f4ff; }
+.language-chip.active { border-color: #6b67d8; color: #fff; background: #6b67d8; }
+.language-chip.active small { color: #dcdaf6; }
 .student-ai-banner { border-color: #e4eee8; color: #4e9877; background: linear-gradient(105deg, #f5fbf7, #fff 80%); }
 .student-ai-banner:hover { border-color: #cfe5d6; background: #f4fbf6; }
 .student-ai-banner .portal-ai-icon { color: #4e9877; background: #e8f5ed; }

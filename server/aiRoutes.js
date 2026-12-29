@@ -17,6 +17,9 @@ import { extractDocument } from "./ai/extractors/index.js";
 import { audioTranscriptionAvailable, transcribeAudio } from "./ai/extractors/audio.js";
 import { mutate, read, storeBackend } from "./ai/store.js";
 import { defaultProfile, sanitizeProfilePatch } from "./ai/adaptive.js";
+import { LANGS } from "./ai/lang/catalog.js";
+import { supportMatrix, quizBodyIn, feedbackIn } from "./ai/lang/teaching.js";
+import { pickLanguage } from "./ai/lang/pick.js";
 import {
   buildAssignment,
   buildLessonPlan,
@@ -193,11 +196,36 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
       modes: MODES,
       levels: LEVELS,
       languages: LANGUAGES,
+      teachingLanguages: LANGS.map(({ id, label, native, script, locale }) => ({ id, label, native, script, locale })),
     };
+  }));
+
+  // What each of the nine teaching languages actually supports: curated items, term
+  // coverage, and whether voice is a browser feature or a configured model.
+  app.get("/api/ai/languages", route(async (identity) => {
+    const profile = await loadProfile(identity);
+    return {
+      languages: supportMatrix({ transcription: audioTranscriptionAvailable() }),
+      preferredLanguage: profile?.preferredLanguage || "en",
+      voiceLanguage: profile?.voiceLanguage || profile?.preferredLanguage || "en",
+      proficiency: profile?.languageProficiency || "comfortable",
+    };
+  }));
+
+  app.post("/api/ai/language/detect", route(async (_identity, req) => {
+    const question = String(req.body?.question || "").slice(0, aiConfig.maxQuestionChars);
+    if (!question.trim()) {
+      const error = new Error("A question is required.");
+      error.statusCode = 400;
+      throw error;
+    }
+    const picked = pickLanguage(question);
+    return { detected: picked.language, ...picked };
   }));
 
   app.get("/api/ai/agents", route(async () => ({
     agents: agentCatalog(),
+    teachingLanguages: LANGS.map(({ id, label, native }) => ({ id, label, native })),
     subjects: SUBJECTS.map(({ id, name, agent, topics }) => ({ id, name, agent, topics: topics.map(({ id: topicId, name: topicName }) => ({ id: topicId, name: topicName })) })),
     modes: MODES,
     levels: LEVELS,
@@ -513,19 +541,37 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
     guard(identity, "ai.quiz");
     const subject = SUBJECTS.some((entry) => entry.id === req.body?.subject) ? req.body.subject : null;
     const count = Math.max(1, Math.min(Number(req.body?.count) || 5, 12));
+    const profile = await loadProfile(identity);
+    const language = LANGS.some((lang) => lang.id === req.body?.language)
+      ? req.body.language
+      : (profile?.preferredLanguage || "en");
     const items = quizItems({ subject, topic: req.body?.topic, level: req.body?.level, count });
     const attempt = {
       id: randomUUID(),
       collegeId: identity.collegeId,
       userId: identity.userId,
       subject: subject || "mixed",
+      language,
       status: "open",
       createdAt: new Date().toISOString(),
       items: items.map((item) => ({ itemId: item.id, prompt: item.prompt, options: item.options, subject: item.subject, topic: item.topic })),
       results: null,
     };
     await mutate((data) => { data.quizzes.push(attempt); });
-    return { quiz: { id: attempt.id, subject: attempt.subject, questions: attempt.items.map(({ itemId, prompt, options }) => ({ itemId, prompt, options })) } };
+    const quiz = {
+      id: attempt.id,
+      subject: attempt.subject,
+      language,
+      questions: attempt.items.map(({ itemId, prompt, options }) => ({ itemId, prompt, options })),
+    };
+    // The item bank is written in English. A non-English attempt keeps those prompts
+    // and adds instructions plus a native practice question in the chosen language,
+    // so the paper is usable while the limitation stays visible.
+    if (language !== "en") {
+      quiz.instructions = quizBodyIn(language, []).trim();
+      quiz.languageNote = "Item wording is from the English bank; instructions and the practice question are in your language.";
+    }
+    return { quiz };
   }));
 
   app.post("/api/ai/quiz/:id/grade", route(async (identity, req) => {

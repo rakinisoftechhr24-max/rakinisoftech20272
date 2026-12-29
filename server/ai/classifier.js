@@ -15,11 +15,13 @@ export function normalize(text) {
     .trim();
 }
 
+// Splitting on Unicode letters and digits, not on ASCII, so Telugu, Tamil, Kannada,
+// Gujarati, Gurmukhi and Bengali documents tokenise instead of collapsing to nothing.
 export function tokenize(text) {
   return normalize(text)
-    .split(/[^a-z0-9\u00c0-\u024f\u0900-\u097f+#.]+/)
+    .split(/[^\p{L}\p{M}\p{N}+#.\u200c\u200d]+/u)
     .map((token) => token.replace(/^\.+|\.+$/g, ""))
-    .filter((token) => token.length > 1 && !STOPWORDS.has(token));
+    .filter((token) => [...token].length > 1 && !STOPWORDS.has(token));
 }
 
 function escapeRegExp(value) {
