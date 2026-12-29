@@ -23,7 +23,7 @@ const check = (name, condition, detail = "") => {
   }
 };
 
-const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
+const browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--no-sandbox"] });
 
 async function openCodeLab(app) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1300 }, acceptDownloads: true });

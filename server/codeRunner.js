@@ -93,15 +93,16 @@ const LANGUAGES = [
   {
     id: "go", label: "Go", monaco: "go", mode: "local", timeout: 40000,
     files: (code) => [["main.go", code]],
-    run: { cmd: "go", args: ["run", "main.go"] },
-    env: (dir) => ({
-      GOCACHE: path.join(dir, ".gocache"),
-      GOPATH: path.join(dir, ".gopath"),
-      HOME: dir,
+    build: [{ cmd: "go", args: ["build", "-o", "/workspace/main", "main.go"], timeout: 40000 }],
+    run: { cmd: "/workspace/main", args: [] },
+    env: {
+      GOCACHE: "/workspace/.gocache",
+      GOPATH: "/workspace/.gopath",
+      HOME: "/tmp",
       GO111MODULE: "off",
       GOFLAGS: "",
       CGO_ENABLED: "0",
-    }),
+    },
   },
   {
     id: "ruby", label: "Ruby", monaco: "ruby", mode: "local", timeout: 15000,
@@ -164,14 +165,20 @@ function binaryFor(language) {
   return resolved === "./prog" ? "gcc" : resolved;
 }
 
+const SANDBOX_IMAGE = process.env.CODELAB_SANDBOX_IMAGE || "rakini-codelab-sandbox:local";
+const SUPPORTED_BINARIES = new Set(["gcc", "g++", "javac", "python3", "node", "kotlinc", "php", "mcs", "mono", "go", "ruby", "bash", "sqlite3", "rustc", "lua", "lua5.4", "perl", "swift", "swiftc", "dart", "Rscript", "scilab-cli", "pdflatex", "sage", "julia", "lean"]);
 const availabilityCache = new Map();
 
 function hasBinary(bin) {
-  if (!bin) return false;
+  if (!bin || !SUPPORTED_BINARIES.has(bin)) return false;
   if (availabilityCache.has(bin)) return availabilityCache.get(bin);
-  const available = bin.startsWith("/")
-    ? existsSync(bin)
-    : spawnSync("sh", ["-c", `command -v ${bin}`], { timeout: 5000 }).status === 0;
+
+  const result = spawnSync("docker", ["image", "inspect", SANDBOX_IMAGE], {
+    timeout: 10000,
+    windowsHide: true,
+    stdio: "ignore",
+  });
+  const available = result.status === 0;
   availabilityCache.set(bin, available);
   return available;
 }
@@ -189,24 +196,50 @@ export function languageCatalog() {
 function clip(value) {
   if (!value) return "";
   if (Buffer.byteLength(value) <= MAX_OUTPUT_BYTES) return value;
-  return `${value.slice(0, MAX_OUTPUT_BYTES)}\n… output truncated at ${MAX_OUTPUT_BYTES / 1024} KB …`;
+  return `${value.slice(0, MAX_OUTPUT_BYTES)}\nâ€¦ output truncated at ${MAX_OUTPUT_BYTES / 1024} KB â€¦`;
 }
 
 function runStep({ cmd, args = [], cwd, env, timeout, input }) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
-    const finalArgs = PRLIMIT ? ["--nproc=2048", "--fsize=67108864", "--", cmd, ...args] : args;
-    const finalCmd = PRLIMIT ? "/usr/bin/prlimit" : cmd;
+    const containerName = "rakini-code-" + process.pid + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    const workspace = path.resolve(cwd);
+
+    const dockerArgs = [
+      "run", "-i", "--rm",
+      "--name", containerName,
+      "--network", "none",
+      "--read-only",
+      "--tmpfs", "/tmp:rw,nosuid,nodev,exec,size=64m",
+      "--memory=512m",
+      "--cpus=1",
+      "--pids-limit=64",
+      "--cap-drop=ALL",
+      "--security-opt=no-new-privileges",
+      "--user=1000:1000",
+      "--mount", "type=bind,source=" + workspace + ",target=/workspace",
+      "--workdir", "/workspace",
+    ];
+
+    for (const [key, value] of Object.entries(env || {})) {
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && value !== undefined && value !== null) {
+        dockerArgs.push("--env", key + "=" + String(value));
+      }
+    }
+
+    dockerArgs.push("--", SANDBOX_IMAGE, cmd, ...args);
+
     let child;
     try {
-      child = spawn(finalCmd, finalArgs, {
-        cwd,
-        env: { ...process.env, ...env, PATH: process.env.PATH },
-        detached: true,
+      child = spawn("docker", dockerArgs, {
+        windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (error) {
-      resolve({ exitCode: null, stdout: "", stderr: String(error?.message || error), timedOut: false, durationMs: 0, spawnError: true });
+      resolve({
+        exitCode: null, stdout: "", stderr: String(error?.message || error),
+        timedOut: false, durationMs: 0, spawnError: true,
+      });
       return;
     }
 
@@ -215,14 +248,18 @@ function runStep({ cmd, args = [], cwd, env, timeout, input }) {
     let timedOut = false;
     let settled = false;
 
-    const killGroup = () => {
-      try { process.kill(-child.pid, "SIGKILL"); } catch { /* group already gone */ }
-      try { child.kill("SIGKILL"); } catch { /* already dead */ }
+    const killContainer = () => {
+      try {
+        spawnSync("docker", ["kill", containerName], {
+          timeout: 5000, windowsHide: true, stdio: "ignore",
+        });
+      } catch { /* container may already have exited */ }
     };
 
     const timer = setTimeout(() => {
       timedOut = true;
-      killGroup();
+      killContainer();
+      try { child.kill(); } catch { /* process may already have exited */ }
     }, timeout);
 
     child.stdout.on("data", (chunk) => {
@@ -237,15 +274,19 @@ function runStep({ cmd, args = [], cwd, env, timeout, input }) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      killGroup();
-      resolve({ exitCode, stdout, stderr, timedOut, durationMs: Date.now() - startedAt });
+      resolve({
+        exitCode, stdout, stderr, timedOut,
+        durationMs: Date.now() - startedAt,
+      });
     };
 
     child.on("error", (error) => {
-      stderr += `${stderr ? "\n" : ""}${error.message}`;
+      stderr += (stderr ? "\n" : "") + error.message;
       finish(null);
     });
-    child.on("close", (code, signal) => finish(signal ? 128 + (signal === "SIGKILL" ? 9 : 15) : code));
+    child.on("close", (code, signal) => {
+      finish(signal ? 128 + (signal === "SIGKILL" ? 9 : 15) : code);
+    });
 
     if (input) child.stdin.write(input);
     child.stdin.end();
@@ -320,10 +361,20 @@ async function executeLocal(language, code, stdin) {
     const stderr = clip(stripDir(result.stderr, dir));
     const cleanBuild = clip(stripDir(buildOutput, dir));
     const timedOut = result.timedOut;
-    const finalStderr = timedOut ? `${stderr}${stderr ? "\n" : ""}Execution timed out after ${Math.round(language.timeout / 1000)}s.` : stderr;
+    const memoryLimitExceeded = result.exitCode === 137 && !timedOut;
+    const memoryError = "Process terminated with SIGKILL (exit code 137). The container may have exceeded its memory limit.";
+    const finalStderr = timedOut
+      ? `${stderr}${stderr ? "\n" : ""}Execution timed out after ${Math.round(language.timeout / 1000)}s.`
+      : memoryLimitExceeded
+        ? `${stderr}${stderr ? "\n" : ""}${memoryError}`
+        : stderr;
+    const diagnostics = parseDiagnostics(`${cleanBuild}\n${finalStderr}`, language);
+    if (memoryLimitExceeded) {
+      diagnostics.push({ line: null, column: null, severity: 1, message: memoryError });
+    }
 
     return {
-      ok: result.exitCode === 0 && !timedOut,
+      ok: result.exitCode === 0 && !timedOut && !memoryLimitExceeded,
       stage: "run",
       exitCode: result.exitCode,
       stdout,
@@ -333,7 +384,7 @@ async function executeLocal(language, code, stdin) {
       provider: "local",
       truncated,
       timedOut,
-      diagnostics: parseDiagnostics(`${cleanBuild}\n${finalStderr}`, language),
+      diagnostics,
     };
   } finally {
     rm(dir, { recursive: true, force: true }).catch(() => {});

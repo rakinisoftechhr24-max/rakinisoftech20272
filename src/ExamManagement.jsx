@@ -72,7 +72,7 @@ function OverviewPanel({ api, onGo }) {
 
   useEffect(() => { load(); }, [load]);
 
-  if (error) return <div className="rm-alert"><AlertTriangle size={15} /> {error}</div>;
+  if (error) return <div className="rm-alert"><AlertTriangle size={15} /> {error} <button type="button" className="rm-btn rm-btn-ghost" onClick={load}><RefreshCw size={14} /> Refresh</button></div>;
   if (!data) return <div className="rm-loading"><Loader2 size={18} className="rm-spin" /> Loading the examination office…</div>;
 
   const cards = [
@@ -488,7 +488,7 @@ function FeesPanel({ api }) {
     api.fees().then(setData).catch((requestError) => setError(requestError.message));
   }, [api]);
 
-  if (error) return <div className="rm-alert"><AlertTriangle size={15} /> {error}</div>;
+  if (error) return <div className="rm-alert"><AlertTriangle size={15} /> {error} <button type="button" className="rm-btn rm-btn-ghost" onClick={load}><RefreshCw size={14} /> Refresh</button></div>;
   if (!data) return <div className="rm-loading"><Loader2 size={18} className="rm-spin" /> Loading fee records…</div>;
 
   return (

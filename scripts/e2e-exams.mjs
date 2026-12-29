@@ -40,7 +40,7 @@ const pdfText = (file) => {
 
 const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 
-const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
+const browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--no-sandbox"] });
 
 async function openApp(app, navLabel) {
   const page = await browser.newPage({ viewport: { width: 1680, height: 1300 }, acceptDownloads: true });

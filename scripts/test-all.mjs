@@ -49,7 +49,7 @@ function stop(child) {
 
 function runSuite(script) {
   return new Promise((resolve) => {
-    const child = spawn("npm", ["run", script], { cwd: root, stdio: "inherit" });
+    const child = spawn(process.execPath, [process.env.npm_execpath, "run", script], { cwd: root, stdio: "inherit" });
     child.once("exit", (code) => resolve(code ?? 1));
   });
 }

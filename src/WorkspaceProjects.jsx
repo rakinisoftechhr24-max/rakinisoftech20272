@@ -45,6 +45,7 @@ export default function WorkspaceProjects({
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [createClicked, setCreateClicked] = useState(false);
   const [reviews, setReviews] = useState([]);
   const [activeReviewId, setActiveReviewId] = useState("");
   const [reviewDetail, setReviewDetail] = useState(null);
@@ -126,6 +127,11 @@ export default function WorkspaceProjects({
   };
 
   const createProject = async () => {
+    setCreateClicked(true);
+    if (!form.title.trim()) {
+      onToast?.("Please enter a project name.");
+      return;
+    }
     setSaving(true);
     try {
       const created = await api.workspace.create(form);
@@ -270,14 +276,14 @@ export default function WorkspaceProjects({
             <button
               type="button"
               className="cl-btn cl-btn-primary"
-              onClick={() => { setCreating(true); setSelectedId(""); setDetail(null); setActiveReviewId(""); setReviewDetail(null); }}
+              onClick={() => { setCreating(true); setCreateClicked(false); setForm(emptyForm); setSelectedId(""); setDetail(null); setActiveReviewId(""); setReviewDetail(null); }}
             >
               <FolderPlus size={15} /> New
             </button>
           </div>
         </header>
 
-        {loading && <p className="cl-project-empty"><Loader2 size={15} className="cl-spin" /> Loading your projects…</p>}
+        {loading && <p className="cl-project-empty"><Loader2 size={15} className="cl-spin" /> Loading your projectsâ€¦</p>}
         {!loading && error && <p className="cl-project-empty cl-error-text">{error}</p>}
         {!loading && !projects.length && !error && (
           <p className="cl-project-empty">No projects yet. Create one and start coding right away.</p>
@@ -295,11 +301,11 @@ export default function WorkspaceProjects({
                 <strong>{project.title}</strong>
                 {project.lastReview?.status === "pending" && <span className="cl-status cl-status-submitted">In review</span>}
                 {project.lastReview?.status === "reviewed" && (
-                  <span className="cl-status cl-status-graded">{project.lastReview.marks ?? "✓"}</span>
+                  <span className="cl-status cl-status-graded">{project.lastReview.marks ?? "âœ“"}</span>
                 )}
               </span>
               <span className="cl-project-card-meta">
-                {languageOf(project.language).label} · {project.codeSize} chars · saved {formatWhen(project.updatedAt)}
+                {languageOf(project.language).label} Â· {project.codeSize} chars Â· saved {formatWhen(project.updatedAt)}
               </span>
               <span className="cl-project-card-meta">
                 {project.hasOutput ? "Output saved for the report" : "Not run yet"}
@@ -310,7 +316,7 @@ export default function WorkspaceProjects({
 
         <div className="cl-side-section">
           <span className="cl-side-title">
-            <ClipboardCheck size={13} /> {role === "Teacher" ? `Review requests${pendingReviews.length ? ` · ${pendingReviews.length}` : ""}` : "Sent for review"}
+            <ClipboardCheck size={13} /> {role === "Teacher" ? `Review requests${pendingReviews.length ? ` Â· ${pendingReviews.length}` : ""}` : "Sent for review"}
           </span>
           {!reviews.length && (
             <p className="cl-project-empty">
@@ -326,7 +332,7 @@ export default function WorkspaceProjects({
             >
               <span>
                 <strong>{review.title}</strong>
-                <em>{role === "Teacher" ? review.studentName : review.teacherName} · {formatWhen(review.createdAt)}</em>
+                <em>{role === "Teacher" ? review.studentName : review.teacherName} Â· {formatWhen(review.createdAt)}</em>
               </span>
               <span className={`cl-status cl-status-${review.status === "pending" ? "submitted" : "graded"}`}>
                 {review.status === "pending" ? "Pending" : review.marks !== null ? `${review.marks}/100` : "Reviewed"}
@@ -340,7 +346,7 @@ export default function WorkspaceProjects({
         {creating && (
           <div className="cl-project-form">
             <h3>New project</h3>
-            <p className="cl-muted">Your own workspace — code, run, save, and export a report.</p>
+            <p className="cl-muted">Your own workspace â€” code, run, save, and export a report.</p>
             <label className="cl-field">
               <span>Project name</span>
               <input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="My first Java program" />
@@ -358,7 +364,9 @@ export default function WorkspaceProjects({
               </select>
             </label>
             <div className="cl-form-actions">
-              <button type="button" className="cl-btn cl-btn-primary" onClick={createProject} disabled={saving || !form.title.trim()}>
+              <button type="button" className="cl-btn cl-btn-primary"
+                style={createClicked ? { backgroundColor: "#16a34a", borderColor: "#16a34a", color: "#fff" } : undefined}
+                onClick={createProject} disabled={saving}>
                 {saving ? <Loader2 size={15} className="cl-spin" /> : <FolderPlus size={15} />} Create and open
               </button>
               <button type="button" className="cl-btn cl-btn-ghost" onClick={() => setCreating(false)}>Cancel</button>
@@ -381,8 +389,8 @@ export default function WorkspaceProjects({
                 <span className="cl-eyebrow">{detail.ownerRole === "teacher" ? "Teacher project" : "Student project"}</span>
                 <h3>{detail.title}</h3>
                 <p className="cl-muted">
-                  {languageOf(detail.language).label} · saved {formatWhen(detail.updatedAt)}
-                  {detail.sharedAt ? ` · shared ${formatWhen(detail.sharedAt)}` : ""}
+                  {languageOf(detail.language).label} Â· saved {formatWhen(detail.updatedAt)}
+                  {detail.sharedAt ? ` Â· shared ${formatWhen(detail.sharedAt)}` : ""}
                 </p>
               </div>
               <div className="cl-project-actions">
@@ -457,7 +465,7 @@ export default function WorkspaceProjects({
                 <label className="cl-field">
                   <span>Send to teacher</span>
                   <select value={submitForm.teacherId} onChange={(event) => setSubmitForm({ ...submitForm, teacherId: event.target.value })}>
-                    <option value="">Choose a teacher…</option>
+                    <option value="">Choose a teacherâ€¦</option>
                     {teachers.map((entry) => (
                       <option key={entry.id} value={entry.id}>{entry.name}</option>
                     ))}
@@ -545,7 +553,7 @@ export default function WorkspaceProjects({
 
             {detail.output && (
               <div className="cl-detail-section">
-                <span className="cl-detail-section-title">Last execution · exit {detail.output.exitCode ?? "—"}</span>
+                <span className="cl-detail-section-title">Last execution Â· exit {detail.output.exitCode ?? "â€”"}</span>
                 <pre className={`cl-stream${detail.output.ok ? "" : " cl-stream-error"}`}>
                   {(detail.output.stdout || "") + (detail.output.stderr ? `\n${detail.output.stderr}` : "") || "No output."}
                 </pre>
@@ -558,7 +566,7 @@ export default function WorkspaceProjects({
                 {detail.reviews.map((review) => (
                   <div key={review.id} className="cl-review-history">
                     <strong>{review.teacherName}</strong>
-                    <span className="cl-status cl-status-graded">{review.marks ?? "—"}/100</span>
+                    <span className="cl-status cl-status-graded">{review.marks ?? "â€”"}/100</span>
                     <span className="cl-muted">{formatWhen(review.reviewedAt || review.createdAt)}</span>
                     {review.feedback && <p>{review.feedback}</p>}
                   </div>
@@ -575,8 +583,8 @@ export default function WorkspaceProjects({
                 <span className="cl-eyebrow">{role === "Teacher" ? "Independent project" : "Submitted project"}</span>
                 <h3>{reviewDetail.title}</h3>
                 <p className="cl-muted">
-                  {role === "Teacher" ? reviewDetail.studentName : reviewDetail.teacherName} ·{" "}
-                  {languageOf(reviewDetail.language).label} · {formatWhen(reviewDetail.createdAt)}
+                  {role === "Teacher" ? reviewDetail.studentName : reviewDetail.teacherName} Â·{" "}
+                  {languageOf(reviewDetail.language).label} Â· {formatWhen(reviewDetail.createdAt)}
                 </p>
               </div>
             </header>
@@ -591,7 +599,7 @@ export default function WorkspaceProjects({
               <div className="cl-grade">
                 <div className="cl-grade-row">
                   <label className="cl-field cl-field-sm">
-                    <span>Marks (0–100)</span>
+                    <span>Marks (0â€“100)</span>
                     <input type="number" min="0" max="100" value={reviewForm.marks} onChange={(event) => setReviewForm({ ...reviewForm, marks: event.target.value })} />
                   </label>
                   <label className="cl-field cl-field-sm">
@@ -620,10 +628,10 @@ export default function WorkspaceProjects({
               <div className="cl-feedback-card">
                 <div className="cl-feedback-head">
                   <strong>{reviewDetail.status === "pending" ? "Waiting for review" : "Review"}</strong>
-                  {reviewDetail.marks !== null && <span className="cl-marks">{reviewDetail.marks}/100{reviewDetail.grade ? ` · ${reviewDetail.grade}` : ""}</span>}
+                  {reviewDetail.marks !== null && <span className="cl-marks">{reviewDetail.marks}/100{reviewDetail.grade ? ` Â· ${reviewDetail.grade}` : ""}</span>}
                 </div>
                 {reviewDetail.feedback && <p>{reviewDetail.feedback}</p>}
-                {reviewDetail.reviewedAt && <span className="cl-muted">Reviewed by {reviewDetail.reviewedBy} · {formatWhen(reviewDetail.reviewedAt)}</span>}
+                {reviewDetail.reviewedAt && <span className="cl-muted">Reviewed by {reviewDetail.reviewedBy} Â· {formatWhen(reviewDetail.reviewedAt)}</span>}
               </div>
             )}
           </div>

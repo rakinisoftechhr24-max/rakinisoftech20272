@@ -40,7 +40,7 @@ const pdfText = (file) => {
   }
 };
 
-const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
+const browser = await chromium.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", args: ["--no-sandbox"] });
 
 async function openResults(app) {
   const page = await browser.newPage({ viewport: { width: 1680, height: 1300 }, acceptDownloads: true });
