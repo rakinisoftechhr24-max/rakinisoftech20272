@@ -119,6 +119,15 @@ function gradingPayload(attempt) {
 }
 
 export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
+  // Registered before the identity middleware: probes must answer without a session.
+  app.get("/api/ai/health", async (_req, res) => {
+    res.json({
+      ok: true,
+      provider: llmConfigured() ? "configured" : "offline-notes",
+      math: (await mathCapabilities()).available ? "sympy" : "unavailable",
+    });
+  });
+
   app.use("/api/ai", (req, _res, next) => {
     req.aiIdentity = () => resolveIdentity(req);
     next();
@@ -390,11 +399,6 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
     return { ...progressSummary(entries), entries: entries.slice(-50) };
   }));
 
-  app.get("/api/ai/health", route(async () => ({
-    ok: true,
-    provider: llmConfigured() ? "configured" : "offline-notes",
-    math: (await mathCapabilities()).available ? "sympy" : "unavailable",
-  })));
 }
 
 async function appendConversation(identity, conversationId, question, answer, meta) {

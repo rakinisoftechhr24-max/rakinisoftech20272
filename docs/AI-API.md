@@ -146,4 +146,6 @@ Weak topics are topics below 60% accuracy, strong topics at 80% or above. Both a
 
 ## GET /health
 
-Lightweight probe: `{ "ok": true, "provider": "offline-notes", "math": "sympy" }`.
+Public probe for load balancers and container health checks; it needs no session:
+`{ "ok": true, "provider": "offline-notes", "math": "sympy" }`. Every other route
+under `/api/ai` requires identity.

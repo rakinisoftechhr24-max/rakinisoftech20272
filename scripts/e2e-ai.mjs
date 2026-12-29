@@ -134,6 +134,9 @@ async function apiSuite() {
   check("weak topics are derived", Array.isArray(progress.payload.weakTopics));
 
   console.log("\n== access control ==");
+  const health = await fetch(`${API}/api/ai/health`);
+  const healthPayload = await health.json();
+  check("health probe answers without a session", health.status === 200 && healthPayload.ok === true, JSON.stringify(healthPayload));
   const anonymous = await fetch(`${API}/api/ai/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: "hello" }) });
   check("chat rejects anonymous callers", anonymous.status === 401, String(anonymous.status));
   const anonymousStatus = await fetch(`${API}/api/ai/status`);
