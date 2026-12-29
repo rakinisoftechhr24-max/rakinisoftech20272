@@ -775,7 +775,7 @@ export default function ExamManagement({ role, teacher, student, auth, classOpti
         <ExamHallTickets api={api} examChoices={examChoices} initialExamId={focusId} onToast={onToast} />
       )}
       {tab === "timetable" && (
-        <ExamTimetable api={api} examChoices={examChoices} initialExamId={focusId} onToast={onToast} onHolidaysChanged={loadForms} />
+        <ExamTimetable api={api} examChoices={examChoices} initialExamId={focusId} onToast={onToast} />
       )}
       {tab === "backlogs" && <BacklogsPanel api={api} examChoices={examChoices} initialExamId={focusId} />}
       {tab === "holidays" && <HolidaysPanel api={api} onToast={onToast} />}

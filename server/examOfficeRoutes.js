@@ -66,8 +66,9 @@ export function registerExamOfficeRoutes(app, { resolveIdentity, rateLimit }) {
   app.get("/api/exams/fees", limit, route((identity) => getFeeSummary(identity)));
 
   app.get("/api/exams/hall-tickets", limit, route((identity, req) => listHallTickets(identity, String(req.query.examId || ""))));
+  // Exam-scoped routes carry an `exams/` segment so `:examId` can never shadow
+  // the literal /holidays, /forms and /student/* paths on the same prefix.
   app.post("/api/exams/exams/:examId/hall-tickets", limit, route((identity, req) => generateHallTickets(identity, req.params.examId, req.body || {})));
-  app.get("/api/exams/exams/:examId/hall-tickets", limit, route((identity, req) => listHallTickets(identity, req.params.examId)));
   app.get("/api/exams/hall-ticket-template", limit, route((identity) => getHallTicketTemplate(identity)));
   app.put("/api/exams/hall-ticket-template", limit, route((identity, req) => saveHallTicketTemplate(identity, req.body || {})));
 
