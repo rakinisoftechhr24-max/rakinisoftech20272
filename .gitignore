@@ -8,3 +8,6 @@ public/tesseract/
 
 # Code Lab project store (local prototype database)
 server/data/
+
+# Agent scratch space (browser captures, e2e artifacts)
+.agent_tmp/

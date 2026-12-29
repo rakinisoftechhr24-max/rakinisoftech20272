@@ -208,6 +208,108 @@ The script copies the Tesseract worker and WebAssembly core out of
 `node_modules` and downloads `eng.traineddata.gz` (about 11 MB). The folder is
 git-ignored because it is generated.
 
+## Results
+
+The **Results** module turns entered marks into official result statements,
+class-wise marks ledgers, and subject analysis. Open **Results** in the Admin
+Web, the Teacher App, or the Student App depending on the role.
+
+### Result preparation, stage by stage
+
+1. **Sync register** publishes the classes, students, teachers, enrollment
+   numbers, and hall tickets from the workspace to the API, which owns the
+   result data from then on.
+2. **Classes & subjects** keeps a separate subject list per class: subject
+   name, code, the teacher assigned to it, and the internal, external, and
+   practical maximum marks. *Seed from timetable* fills it from the existing
+   class-wise and subject-wise teacher assignment. Grading rules (pass mark,
+   distinction, first/second/third class boundaries, allowed backlogs, whether
+   a theory pass is required) and the institution heading are configured here
+   too and apply to every class.
+3. **New examination** creates one examination per selected class, so an exam
+   never mixes students or subjects from another class. Record the completion
+   date and the 15-day preparation window starts.
+4. **Marks entry** validates every value against the configured subject
+   structure before saving. Teachers enter marks for their own subjects from
+   **Results → Marks entry** in the Teacher App; the admin grid can enter any
+   subject. A student can be marked absent.
+5. **Verify & finalize** shows exactly how many entries are missing. Verification
+   is refused while any are outstanding. Finalizing locks the marks: the API
+   rejects every later marks write for that examination.
+6. **Generate results** computes student results, the class ledger, the class
+   analysis, and the subject analysis in one transaction and stores them as
+   snapshots. The PDF, the ledger, the Excel export, the analysis, and the
+   teacher reports all read those same finalized numbers.
+7. **Publish** releases the results. Students can then download their own
+   statements, and teachers keep access to their subject reports.
+
+The **Stages** tab shows the ten preparation stages, the target date, and the
+days remaining, so an administrator can see where each exam stands.
+
+### Result statements
+
+Each student result is one page: institution name and address, academic year,
+examination name, student name, enrollment number, hall ticket, class, a
+subject table with internal, external, practical and total marks, maximum
+marks, overall total, percentage, grade, division, and result status.
+
+The statement is produced in one of two ways:
+
+- **Default layout** – a built-in official statement drawn with jsPDF.
+- **Admin template** – upload the examination office's PDF in **Result
+  template**, choose a field, and click the page where the value should print.
+  Scalar fields (student name, hall ticket, totals, grade, and so on) and the
+  marks table columns are both placed this way, with a font size, alignment,
+  bold flag, and row height. Result PDFs then copy the uploaded page once per
+  student and draw the values on top, so the original layout, fonts, and
+  artwork are preserved exactly. *Download sample* renders a preview with
+  sample data before the template is saved.
+
+*Download all statements* produces a single PDF with one template page per
+student.
+
+### Marks ledger and analysis
+
+The class ledger lists serial number, student name, enrollment number, hall
+ticket, subject-wise internal, external, practical internal, practical
+external, and subject totals, then the overall total, maximum marks,
+percentage, result, and division. It downloads as **PDF** and as a real
+**xlsx** workbook (generated on the server, so both formats carry identical
+marks), and can be printed.
+
+Class analysis reports total students, appeared, passed, failed, distinction,
+first, second, and third class counts, students with backlogs, pass percentage,
+result percentage, and grade averages. Subject analysis reports per subject:
+students appeared, passed and failed, highest, lowest, average, pass
+percentage, distinction count, and the top three students.
+
+### Teacher distribution
+
+Teacher reports are derived automatically when results are generated. A teacher
+sees one card per subject they are assigned to, for each class they teach, with
+their subject's statistics and a downloadable subject-scoped ledger.
+
+While an examination is still open, the same page shows **Marks entry**: the
+examinations in the teacher's classes, a subject picker limited to their own
+subjects, and a per-student grid with the configured maxima as hints. Saving
+writes only their subject. The API
+enforces the scope: a teacher receives only their own subject's marks, cannot
+read another class, and cannot enter another teacher's marks.
+
+### Corrections and audit
+
+Finalized marks cannot be changed directly. A teacher or the administrator
+raises a correction for a subject with a reason; an administrator approves or
+rejects it. Approval reopens the examination for that subject, clears the
+generated results, and requires verification, finalization, and generation
+again. Every action — registry sync, subject changes, marks saved, verification,
+finalization, generation, publication, and corrections — is written to the
+audit trail with the actor, role, and timestamp.
+
+Result data lives in `server/data/exam-results.json`, which is git ignored. To
+start from a clean examination office, stop the API, delete that file, and
+start it again.
+
 ## Live audio/video classroom
 
 The LiveKit integration uses authenticated Supabase accounts, a server-issued
@@ -253,7 +355,8 @@ Recording and server-generated attendance reports are not enabled. The
 whiteboard, published lecture-note metadata, and personal notebooks still use
 browser storage and are not synchronized across devices by this integration.
 
-Create a production build with `npm run build`.
+Create a production build with `npm run build`. The result module has its own
+regression suite: `npm run test:results` (needs the dev server and Chromium).
 
 ## Prototype scope
 

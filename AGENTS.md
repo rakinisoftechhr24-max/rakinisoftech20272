@@ -43,6 +43,36 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
 - `scripts/e2e-platform.mjs` — Playwright regression for projects, reviews,
   shared assignments, PDF export, and handwriting (`npm run test:e2e`; needs the
   dev servers and Chromium).
+- `server/examResults.js` — file-backed result store
+  (`server/data/exam-results.json`): config and grading rules, class register,
+  exams (one per class, subject structure snapshotted at creation), marks,
+  result/analysis snapshots, corrections, and the audit trail. Every exported
+  function starts with `await ensureStore()` because the store loads lazily.
+- `server/resultRoutes.js` — `/api/results/*` routes plus the server-side xlsx
+  ledger export. `registerResultRoutes` is wired in `server/index.js` with
+  `resolveResultIdentity` (admin, teacher, or student) and a dedicated
+  `resultRateLimit`; never reuse the code-execution limiter, it is far too low
+  for a UI that issues a dozen reads per screen.
+- `src/ResultManagement.jsx` — admin workspace: exam list, stage timeline,
+  marks grid, verify/finalize, results, ledger, analysis, corrections, classes
+  and subjects, grading rules.
+- `src/ResultTemplateDesigner.jsx` — admin PDF template designer (pdf.js canvas,
+  click to place fields, save, sample render). Lazy-loaded so pdf.js stays out
+  of the Results chunk.
+- `src/resultPdf.js` — jsPDF default statement, ledger, and analysis PDFs plus
+  the pdf-lib template overlay (`createTemplateResultsPdf` copies the uploaded
+  page once per student, then draws values at top-left coordinates converted
+  with `height - y`).
+- `src/resultsClient.js` — results API client, demo identity headers for all
+  three roles, `buildRegistryPayload`, and `seedSubjectsForClass`.
+- `src/TeacherResults.jsx` / `src/StudentResults.jsx` — subject-scoped teacher
+  reports and a student's own published statements. `TeacherMarksEntry.jsx`
+  uses the same page to enter marks for open examinations.
+- `api.saveMarks(examId, marks)` takes a **flat array** of
+  `{ subjectId, studentId, internal, external, practicalInternal, practicalExternal, absent }`.
+  Wrapping it in another object silently fails with "No marks were sent."
+- `scripts/e2e-results.mjs` — Playwright regression for the whole result flow,
+  including template overlay and role scoping (`npm run test:results`).
 
 ## Gotchas
 
@@ -66,4 +96,18 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
   headers as authentication.
 - `node --watch` keeps the previous module state on restart only when the file
   changes; deleting `server/data/code-projects.json` while the API runs leaves
-  the in-memory store intact. Restart the API after clearing it.
+  the in-memory store intact. Restart the API after clearing it. The same
+  applies to `server/data/exam-results.json`.
+- Result marks are validated against the subject structure, so any change to
+  `theoryInternalMax`, `theoryExternalMax`, or the practical maxima must happen
+  before marks are entered. `updateExam` refuses to drop a subject that already
+  has marks.
+- Finalized, generated, and published examinations reject marks writes with a
+  409. Corrections are the only path back: approving one sets the exam back to
+  `verified`, deletes the stored results and analysis for that exam, and clears
+  the affected stage timestamps.
+- The result PDF and the ledger must keep reading the stored snapshots in
+  `store.results` rather than recomputing from `store.marks`; that is what keeps
+  the printed statement and the ledger identical after a correction.
+- Class ids are slugs of the class name (`Grade 10 · A` → `grade-10-a`) on both
+  the client (`classIdOf`) and the server (`slug`). Keep them in sync.

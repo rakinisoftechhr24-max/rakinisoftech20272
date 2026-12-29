@@ -43,6 +43,7 @@ import { liveKitClientConfigured, useAuth } from "./auth.jsx";
 import { liveKitRequest } from "./livekitApi.js";
 
 const CodeLab = lazy(() => import("./CodeLab.jsx"));
+const Results = lazy(() => import("./Results.jsx"));
 
 const navigation = [
   { label: "Workspace", items: [{ name: "Overview", icon: LayoutDashboard }] },
@@ -61,6 +62,7 @@ const navigation = [
     items: [
       { name: "Courses", icon: BookOpen },
       { name: "Examinations", icon: FileCheck2 },
+      { name: "Results", icon: ChartNoAxesCombined },
       { name: "Code Lab", icon: CodeXml, badge: "NEW" },
       { name: "AI Tutor", icon: Sparkles, badge: "AI" },
     ],
@@ -87,6 +89,7 @@ const roleNavigation = {
       { name: "Assignments", icon: ClipboardList },
       { name: "Code Lab", icon: CodeXml, badge: "NEW" },
       { name: "Question Papers", icon: FileCheck2 },
+      { name: "Results", icon: ChartNoAxesCombined },
       { name: "Smart Classroom", icon: CalendarDays },
       { name: "Student Analytics", icon: ChartNoAxesCombined },
     ],
@@ -1860,7 +1863,22 @@ export default function App() {
         </header>
 
         <div className="content-area">
-          {activePage === "Code Lab" ? (
+          {activePage === "Results" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading the results workspace…</div>}>
+              <Results
+                role={activeRole}
+                auth={auth}
+                teacher={currentTeacher}
+                student={currentStudent}
+                teachers={teachers}
+                students={students}
+                classOptions={classOptions}
+                timetableEntries={timetableEntries}
+                courses={courses}
+                onToast={setToast}
+              />
+            </Suspense>
+          ) : activePage === "Code Lab" ? (
             <Suspense fallback={<div className="cl-page-loading">Loading the code editor…</div>}>
               <CodeLab
                 onToast={setToast}
