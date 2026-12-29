@@ -197,5 +197,24 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
   model-generated question paper: the answer key must stay traceable to a source.
 - Diagram SVG is generated and escaped on the server; the client renders it with
   `dangerouslySetInnerHTML`. Never pass user text into that SVG unescaped.
+- The AI teacher speaks nine languages (`en mr hi te ta kn gu pa bn`). Wording lives
+  in `server/ai/lang/`: `catalog.js` (the list and per-language capabilities),
+  `frames.js` (section headings and fixed phrases), `content-a/b/c.js` (curated
+  answers per topic), `termbank.js` (subject vocabulary plus formula and unit terms)
+  and `teaching.js` (the composer). `pick.js` resolves the language: request in the
+  message, then saved profile preference, then the question's own language.
+- `src/languages.js` mirrors the catalogue for the selectors; add a language in both
+  places or the selector and the API disagree.
+- The keyword classifier only reads English, so `server/ai/engine.js` corrects the
+  subject from term-bank hits when the question is in another script. Tokenising
+  uses `[\p{L}\p{M}\p{N}]` (see `server/ai/classifier.js`) — an ASCII word regex
+  silently breaks Indic uploads and questions.
+- Curated answers must be written in the target script, not transliterated filler.
+  Formula notes in the verified pack are English prose and are shown for English
+  answers only.
+- Every Indic script in the UI needs a font face. The Noto faces are loaded in
+  `src/styles.css` and applied to `.ai-rich*`, `.ai-question` and the answer bodies
+  in `src/aiTutor.css`; headings and buttons need the same stack or Telugu, Tamil,
+  Kannada, Gujarati, Gurmukhi and Bengali render as boxes.
 - Result/exam suites need `pypdf` (or `pdftotext`) to read the PDFs they assert on;
   without it the PDF checks fail even though the app is fine.
