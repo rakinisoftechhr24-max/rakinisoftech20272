@@ -182,3 +182,20 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
 - Maths extraction strips leading phrases ("what is the derivative of …") before
   matching. If you add a verb, add it to `LEADING_PHRASES` in
   `server/ai/tools/math.js`, otherwise the verb ends up inside the expression.
+- The AI store now has three backends: `json` (default), `pglite`, `postgres`
+  (`server/ai/db.js`, `db/schema.sql`). `store.js` keeps the whole-document API, so
+  new code should go through `read`/`mutate` rather than talking to the database.
+- `npm run test:ai:unit` and `npm run test:ai:db` need no servers. `test:ai:db` runs
+  PGlite in a temp directory; `npm run migrate:store` imports a JSON store and is safe
+  to re-run.
+- Authorisation lives in `server/ai/security.js`: add a capability there and call
+  `guard(identity, "<capability>")` in the route instead of testing roles inline.
+  Teacher routes must record an audit entry with `recordAudit`.
+- Every AI answer's `meta` carries `adaptation`, `diagram`, `units` and `code` when
+  those tools ran. The UI reads them directly; keep the keys stable.
+- Teacher artefacts come from the knowledge pack and the quiz bank only. Do not add a
+  model-generated question paper: the answer key must stay traceable to a source.
+- Diagram SVG is generated and escaped on the server; the client renders it with
+  `dangerouslySetInnerHTML`. Never pass user text into that SVG unescaped.
+- Result/exam suites need `pypdf` (or `pdftotext`) to read the PDFs they assert on;
+  without it the PDF checks fail even though the app is fine.

@@ -107,3 +107,36 @@ The runtime image installs `python3-sympy`. For Kubernetes, apply
 `deploy/k8s.yaml` after creating `rakini-config`, `rakini-secrets` and the
 `rakini-data` volume claim. Move `server/data` to the SQL schema in
 `docs/DATABASE.sql` before running more than one replica.
+
+## 8. Storage modes
+
+The AI store keeps the same API in every mode; only persistence changes.
+
+| Mode | How to select | Use it for |
+| --- | --- | --- |
+| `json` (default) | nothing, or `AI_STORE=json` | single-process demos; file at `server/data/ai/store.json` |
+| `pglite` | `AI_STORE=pglite` and `PGLITE_DIR=./.data/pglite` | tests, offline installs, a single node without a database server |
+| `postgres` | `AI_STORE=postgres` and `DATABASE_URL=postgres://…` | shared deployments and more than one replica |
+
+Optional: `DATABASE_SSL=true` for managed Postgres, `DATABASE_POOL_SIZE` for the pool
+size (default 5). The schema in `db/schema.sql` is applied automatically on first use;
+`ai_schema_migrations` records the migration that ran.
+
+Import an existing JSON store (safe to re-run — the database converges to the file):
+
+```bash
+DATABASE_URL=postgres://user:pass@host/db npm run migrate:store
+# or, without a server:
+AI_STORE=pglite PGLITE_DIR=./.data/pglite npm run migrate:store
+```
+
+## 9. Phase 2 tests
+
+```bash
+npm run test:ai:unit   # routing, adaptive rules, tools, units, code sandbox, diagrams
+npm run test:ai:db     # schema, round trip, change detection, JSON import (PGlite)
+npm run test:ai        # API and browser end-to-end, needs :8787 and :12000
+npm run test:all       # results + exams + AI + platform suites
+```
+
+`test:ai:db` needs no database server: it runs PGlite in a temporary directory.

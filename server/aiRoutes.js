@@ -5,11 +5,59 @@ import { LEVELS, LANGUAGES, MODES, SUBJECTS } from "./ai/taxonomy.js";
 import { classify } from "./ai/classifier.js";
 import { answerOnce, streamAnswer } from "./ai/engine.js";
 import { knowledgeTitles } from "./ai/knowledge.js";
-import { mathCapabilities } from "./ai/tools/math.js";
+import { mathCapabilities, runMath } from "./ai/tools/math.js";
+import { ADVANCED_OPERATIONS, runAdvanced } from "./ai/tools/advanced.js";
+import { checkUnits, unitCatalog } from "./ai/tools/units.js";
+import { verifyCode } from "./ai/tools/code.js";
+import { buildDiagram } from "./ai/diagrams.js";
+import { languageCatalog } from "./codeRunner.js";
 import { bankSize, quizItems, findItem } from "./ai/quizBank.js";
-import { deleteDocument, documentCount, ingestDocument, listDocuments } from "./ai/rag.js";
-import { extractPdfPages } from "./ai/pdf.js";
-import { mutate, read } from "./ai/store.js";
+import { deleteDocument, documentCount, documentStats, getDocument, ingestDocument, listDocuments } from "./ai/rag.js";
+import { extractDocument } from "./ai/extractors/index.js";
+import { audioTranscriptionAvailable, transcribeAudio } from "./ai/extractors/audio.js";
+import { mutate, read, storeBackend } from "./ai/store.js";
+import { defaultProfile, sanitizeProfilePatch } from "./ai/adaptive.js";
+import {
+  buildAssignment,
+  buildLessonPlan,
+  buildQuestionPaper,
+  classReport,
+  deleteLessonPlan,
+  evaluateSubmission,
+  listAssignments,
+  listEvaluations,
+  listLessonPlans,
+  listQuestionPapers,
+  paperForEvaluation,
+  saveAssignment,
+  saveEvaluation,
+  saveLessonPlan,
+  saveQuestionPaper,
+} from "./ai/teacher.js";
+import {
+  SECURITY_MATRIX,
+  capabilitiesFor,
+  createUserLimiter,
+  deleteUserData,
+  exportUserData,
+  listAudit,
+  recordAudit,
+  requireCapability,
+} from "./ai/security.js";
+
+const userLimiter = createUserLimiter({ limit: aiConfig.userRateLimit, windowMs: 60 * 60 * 1000 });
+
+// The global limiter protects the server; this one protects a class from one student
+// using the whole hourly model budget.
+function guard(identity, capability) {
+  requireCapability(identity, capability);
+  const quota = userLimiter.check(identity);
+  if (!quota.allowed) {
+    const error = new Error("You have reached the hourly AI limit for your account. Try again later.");
+    error.statusCode = 429;
+    throw error;
+  }
+}
 
 function route(handler) {
   return async (req, res) => {
@@ -44,24 +92,20 @@ async function loadProfile(identity) {
 async function saveProfile(identity, patch) {
   return mutate((data) => {
     const key = profileKey(identity);
-    const current = data.profiles[key] || {
-      level: "school",
-      language: "en",
-      goals: "",
-      weakTopics: [],
-      strongTopics: [],
-      createdAt: new Date().toISOString(),
-    };
-    const next = {
-      ...current,
-      level: typeof patch.level === "string" ? patch.level : current.level,
-      language: typeof patch.language === "string" ? patch.language : current.language,
-      goals: typeof patch.goals === "string" ? patch.goals.slice(0, 500) : current.goals,
-      updatedAt: new Date().toISOString(),
-    };
+    const next = sanitizeProfilePatch(patch, data.profiles[key] || defaultProfile());
     data.profiles[key] = next;
     return next;
   });
+}
+
+function attemptHistory(entries) {
+  return entries.slice(-12).reverse().map((entry) => ({
+    subject: entry.subject,
+    topic: entry.topic,
+    correct: entry.correct,
+    total: entry.total || 1,
+    at: entry.at,
+  }));
 }
 
 function progressSummary(entries) {
@@ -138,6 +182,7 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
     const [documents, profile] = await Promise.all([documentCount(identity), loadProfile(identity)]);
     return {
       ...providerSummary(),
+      storage: storeBackend(),
       agents: agentCatalog().length,
       subjects: SUBJECTS.length,
       knowledgeEntries: knowledgeTitles().length,
@@ -175,6 +220,12 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
       identity = await req.aiIdentity();
     } catch (error) {
       return res.status(error.statusCode || 401).json({ error: error.message || "Sign in to continue." });
+    }
+
+    try {
+      guard(identity, "ai.chat");
+    } catch (error) {
+      return res.status(error.statusCode || 403).json({ error: error.message });
     }
 
     const question = String(req.body?.question || "").trim().slice(0, aiConfig.maxQuestionChars);
@@ -251,49 +302,215 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
   app.get("/api/ai/documents", route(async (identity) => ({ documents: await listDocuments(identity) })));
 
   app.post("/api/ai/documents", route(async (identity, req) => {
+    guard(identity, "ai.documents.write");
     const title = String(req.body?.title || "").slice(0, 200);
+    const filename = String(req.body?.filename || "").slice(0, 200);
+    const mimeType = String(req.body?.mimeType || "").slice(0, 120);
+    const metadata = req.body?.metadata && typeof req.body.metadata === "object" ? req.body.metadata : {};
     let pages = Array.isArray(req.body?.pages)
-      ? req.body.pages.map((page, index) => ({ number: Number(page.number) || index + 1, text: String(page.text || "") }))
+      ? req.body.pages.map((page, index) => ({ number: Number(page.number) || index + 1, text: String(page.text || ""), heading: page.heading ? String(page.heading).slice(0, 160) : null }))
       : null;
     let sourceType = "text";
+    let extraction = null;
 
-    if (!pages && typeof req.body?.pdfBase64 === "string") {
-      const buffer = Buffer.from(req.body.pdfBase64, "base64");
-      if (buffer.byteLength > 5 * 1024 * 1024) {
-        const error = new Error("PDF uploads are limited to 5 MB.");
+    const uploads = [
+      ["pdfBase64", "pdf"],
+      ["docxBase64", "docx"],
+      ["pptxBase64", "pptx"],
+      ["imageBase64", "image"],
+      ["audioBase64", "audio"],
+    ];
+    const upload = uploads.find(([field]) => typeof req.body?.[field] === "string" && req.body[field].length > 0);
+
+    if (!pages && upload) {
+      const [field, kind] = upload;
+      const buffer = Buffer.from(req.body[field], "base64");
+      const limitMb = aiConfig.maxUploadMb[kind] || 5;
+      if (buffer.byteLength > limitMb * 1024 * 1024) {
+        const error = new Error(`${kind.toUpperCase()} uploads are limited to ${limitMb} MB.`);
         error.statusCode = 413;
         throw error;
       }
-      pages = await extractPdfPages(buffer);
-      sourceType = "pdf";
+      extraction = await extractDocument({ buffer, sourceType: kind, filename, mimeType });
+      pages = extraction.pages;
+      sourceType = extraction.sourceType;
     }
     if (!pages && typeof req.body?.text === "string") {
-      pages = [{ number: 1, text: req.body.text }];
-    }
-    if (req.body?.docxBase64 || req.body?.pptxBase64) {
-      const error = new Error("DOCX and PPTX extraction is not enabled yet. Export to PDF or paste the text.");
-      error.statusCode = 415;
-      throw error;
+      extraction = await extractDocument({ text: req.body.text, sourceType: req.body?.sourceType, filename, mimeType });
+      pages = extraction.pages;
+      sourceType = extraction.sourceType;
     }
     if (!pages || pages.length === 0) {
-      const error = new Error("Send text, pages or a PDF to ingest.");
+      const error = new Error("Send text, pages, a PDF, DOCX, PPTX, image or audio file to ingest.");
       error.statusCode = 400;
       throw error;
     }
     const document = await ingestDocument({
       collegeId: identity.collegeId,
       userId: identity.userId,
-      title: title || "Untitled document",
+      title: title || filename || "Untitled document",
       sourceType,
       pages,
-      shared: Boolean(req.body?.shared),
+      shared: Boolean(req.body?.shared) && (identity.role === "teacher" || identity.role === "admin"),
+      metadata: { ...metadata, ...(extraction?.metadata || {}) },
     });
     return { document };
   }));
 
+  app.get("/api/ai/documents/:id", route(async (identity, req) => {
+    const document = await getDocument(identity, req.params.id);
+    if (!document) {
+      const error = new Error("Document not found.");
+      error.statusCode = 404;
+      throw error;
+    }
+    return { document };
+  }));
+
+  app.get("/api/ai/stats", route(async (identity) => ({
+    ...(await documentStats(identity)),
+    transcription: audioTranscriptionAvailable() ? "provider" : "browser-only",
+  })));
+
   app.delete("/api/ai/documents/:id", route(async (identity, req) => deleteDocument(identity, req.params.id)));
 
+  app.get("/api/ai/tools", route(async () => ({
+    math: ["simplify", "expand", "factor", "derivative", "integrate", "solve", "evaluate", "limit", "verify"],
+    advanced: ADVANCED_OPERATIONS,
+    units: unitCatalog(),
+    code: languageCatalog(),
+  })));
+
+  // One entry point for every verifier, so teachers and tests can check a claim
+  // without going through a full chat turn.
+  app.post("/api/ai/verify", route(async (identity, req) => {
+    guard(identity, "ai.verify");
+    const kind = String(req.body?.kind || "math");
+    if (kind === "units") return { kind, result: checkUnits(req.body?.left, req.body?.right) };
+    if (kind === "code") return { kind, result: await verifyCode(req.body || {}) };
+    if (kind === "advanced") return { kind, result: await runAdvanced(req.body || {}) };
+    return { kind: "math", result: await runMath(req.body || {}) };
+  }));
+
+  app.post("/api/ai/diagram", route(async (identity, req) => {
+    guard(identity, "ai.diagram");
+    return { diagram: await buildDiagram(req.body || {}) };
+  }));
+
+  app.post("/api/ai/speech", route(async (identity, req) => {
+    guard(identity, "ai.voice");
+    if (!audioTranscriptionAvailable()) {
+      const error = new Error("Speech transcription is not configured on this server. Type your question instead.");
+      error.statusCode = 503;
+      throw error;
+    }
+    const audioBase64 = String(req.body?.audioBase64 || "");
+    if (!audioBase64) {
+      const error = new Error("Send audioBase64 to transcribe.");
+      error.statusCode = 400;
+      throw error;
+    }
+    const buffer = Buffer.from(audioBase64, "base64");
+    if (buffer.byteLength > (aiConfig.maxUploadMb.audio || 5) * 1024 * 1024) {
+      const error = new Error("That recording is too long. Keep it under a minute.");
+      error.statusCode = 413;
+      throw error;
+    }
+    const result = await transcribeAudio(buffer, {
+      filename: String(req.body?.filename || "question.webm"),
+      mimeType: String(req.body?.mimeType || "audio/webm"),
+      language: typeof req.body?.language === "string" ? req.body.language : undefined,
+    });
+    return { text: String(result?.text || "").trim(), provider: "whisper" };
+  }));
+
+  app.get("/api/ai/security/matrix", route(async (identity) => ({
+    role: identity.role,
+    capabilities: capabilitiesFor(identity.role),
+    matrix: SECURITY_MATRIX,
+  })));
+
+  app.get("/api/ai/audit", route(async (identity, req) => ({
+    entries: await listAudit(identity, { limit: req.query.limit }),
+  })));
+
+  app.get("/api/ai/privacy/export", route(async (identity) => exportUserData(identity)));
+
+  app.post("/api/ai/privacy/delete", route(async (identity, req) => (
+    deleteUserData(identity, req.body?.confirmation)
+  )));
+
+  app.post("/api/ai/teacher/lesson-plan", route(async (identity, req) => {
+    requireCapability(identity, "ai.teacher.tools");
+    const plan = buildLessonPlan(req.body || {});
+    const saved = await saveLessonPlan(identity, plan);
+    await recordAudit(identity, "lesson_plan_created", saved.title, { subject: saved.subject, topic: saved.topic });
+    return { plan: saved };
+  }));
+
+  app.get("/api/ai/teacher/lesson-plans", route(async (identity) => ({
+    plans: await listLessonPlans(identity),
+  })));
+
+  app.delete("/api/ai/teacher/lesson-plans/:id", route(async (identity, req) => {
+    requireCapability(identity, "ai.teacher.tools");
+    const result = await deleteLessonPlan(identity, req.params.id);
+    await recordAudit(identity, "lesson_plan_deleted", req.params.id);
+    return result;
+  }));
+
+  app.post("/api/ai/teacher/question-paper", route(async (identity, req) => {
+    requireCapability(identity, "ai.teacher.tools");
+    const paper = buildQuestionPaper(req.body || {});
+    const saved = await saveQuestionPaper(identity, paper);
+    await recordAudit(identity, "question_paper_created", saved.title, { subject: saved.subject, questions: saved.questions.length });
+    return { paper: saved };
+  }));
+
+  app.get("/api/ai/teacher/question-papers", route(async (identity) => ({
+    papers: await listQuestionPapers(identity),
+  })));
+
+  app.post("/api/ai/teacher/assignments", route(async (identity, req) => {
+    requireCapability(identity, "ai.teacher.tools");
+    const assignment = buildAssignment(req.body || {});
+    const saved = await saveAssignment(identity, assignment);
+    await recordAudit(identity, "assignment_created", saved.title, { subject: saved.subject });
+    return { assignment: saved };
+  }));
+
+  app.get("/api/ai/teacher/assignments", route(async (identity) => ({
+    assignments: await listAssignments(identity),
+  })));
+
+  app.post("/api/ai/teacher/evaluate", route(async (identity, req) => {
+    requireCapability(identity, "ai.teacher.grade");
+    const paper = await paperForEvaluation(identity, req.body?.paperId);
+    if (!paper) {
+      const error = new Error("That question paper was not found.");
+      error.statusCode = 404;
+      throw error;
+    }
+    const evaluation = evaluateSubmission({ paper, responses: req.body?.responses || {} });
+    const saved = await saveEvaluation(identity, evaluation);
+    await recordAudit(identity, "submission_evaluated", `${saved.paperTitle}: ${saved.awarded}/${saved.total}`);
+    return { evaluation: saved };
+  }));
+
+  app.get("/api/ai/teacher/evaluations", route(async (identity) => ({
+    evaluations: await listEvaluations(identity),
+  })));
+
+  app.get("/api/ai/teacher/report", route(async (identity, req) => {
+    requireCapability(identity, "ai.reports.class");
+    const studentIds = String(req.query.studentIds || "").split(",").map((value) => value.trim()).filter(Boolean);
+    const report = await classReport(identity, { studentIds, days: Number(req.query.days) || 30 });
+    await recordAudit(identity, "class_report_viewed", `Class report for ${report.summary.students} students`);
+    return { report };
+  }));
+
   app.post("/api/ai/quiz", route(async (identity, req) => {
+    guard(identity, "ai.quiz");
     const subject = SUBJECTS.some((entry) => entry.id === req.body?.subject) ? req.body.subject : null;
     const count = Math.max(1, Math.min(Number(req.body?.count) || 5, 12));
     const items = quizItems({ subject, topic: req.body?.topic, level: req.body?.level, count });
@@ -389,7 +606,11 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
       loadProfile(identity),
       read((data) => data.progress.filter((entry) => entry.collegeId === identity.collegeId && entry.userId === identity.userId)),
     ]);
-    return { profile: profile || { level: "school", language: "en", goals: "" }, progress: progressSummary(progress) };
+    return {
+      profile: profile || defaultProfile(),
+      progress: progressSummary(progress),
+      history: attemptHistory(progress),
+    };
   }));
 
   app.put("/api/ai/profile", route(async (identity, req) => ({ profile: await saveProfile(identity, req.body || {}) })));

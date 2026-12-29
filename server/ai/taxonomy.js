@@ -42,7 +42,7 @@ export const SUBJECTS = [
     id: "physics",
     name: "Physics",
     agent: "physics",
-    keywords: ["physics", "ohms law", "law of motion", "laws of motion", "velocity", "acceleration", "force", "newton", "momentum", "friction", "work done", "energy", "thermodynamics", "entropy", "electric field", "magnetic field", "circuit", "resistance", "voltage", "current", "lens", "mirror", "refraction", "wavelength", "frequency of", "quantum", "photon", "relativity", "pressure", "buoyancy", "oscillation", "pendulum", "nuclear", "radioactive", "capacitor", "inductor"],
+    keywords: ["physics", "units", "unit of", "si unit", "dimensions", "dimensional analysis", "newton", "joule", "watt", "pascal", "volt", "ampere", "ohm", "kg", "m/s", "ohms law", "law of motion", "laws of motion", "velocity", "acceleration", "force", "newton", "momentum", "friction", "work done", "energy", "thermodynamics", "entropy", "electric field", "magnetic field", "circuit", "resistance", "voltage", "current", "lens", "mirror", "refraction", "wavelength", "frequency of", "quantum", "photon", "relativity", "pressure", "buoyancy", "oscillation", "pendulum", "nuclear", "radioactive", "capacitor", "inductor"],
     topics: [
       { id: "kinematics", name: "Kinematics", keywords: ["velocity", "acceleration", "displacement", "projectile", "uniform motion", "equations of motion"] },
       { id: "newtons-laws", name: "Newton's laws of motion", keywords: ["newton", "force", "friction", "free body", "tension", "normal reaction", "momentum", "inertia"] },
@@ -197,7 +197,9 @@ export const SUBJECTS = [
     agent: "general",
     keywords: ["study", "revision", "exam preparation", "timetable for study", "focus", "concentration", "note taking", "mind map", "flashcard", "memory technique", "learning plan", "syllabus", "time management", "procrastination"],
     topics: [
-      { id: "study-plan", name: "Study planning", keywords: ["study plan", "revision schedule", "time table", "timetable for study", "exam preparation", "syllabus", "time management"] },
+      { id: "study-plan", name: "Study planning", keywords: ["study plan", "plan revision", "revision", "revision schedule", "time table", "timetable for study", "exam preparation", "syllabus"] },
+      { id: "exam-strategy", name: "Exam strategy", keywords: ["exam strategy", "exam technique", "time in the exam", "marking scheme", "question order", "exam nerves"] },
+      { id: "time-management", name: "Time management", keywords: ["time management", "procrastination", "prioritise", "prioritize", "deadline", "schedule my week"] },
       { id: "memory", name: "Memory and revision", keywords: ["memorise", "memorize", "flashcard", "spaced repetition", "active recall", "mind map", "note taking"] },
       { id: "focus", name: "Focus and motivation", keywords: ["focus", "concentration", "procrastination", "motivation", "burnout", "pomodoro"] },
     ],

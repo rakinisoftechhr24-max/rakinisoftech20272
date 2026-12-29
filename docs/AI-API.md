@@ -149,3 +149,43 @@ Weak topics are topics below 60% accuracy, strong topics at 80% or above. Both a
 Public probe for load balancers and container health checks; it needs no session:
 `{ "ok": true, "provider": "offline-notes", "math": "sympy" }`. Every other route
 under `/api/ai` requires identity.
+
+## Phase 2 endpoints
+
+All routes below need the same identity as the rest of `/api/ai`.
+
+| Method | Path | Body | Result |
+| --- | --- | --- | --- |
+| GET | `/tools` | — | Catalogue of maths operations, units and code languages |
+| POST | `/verify` | `{ kind: "math" \| "units" \| "code" \| "advanced", … }` | `{ kind, result }` |
+| POST | `/diagram` | `{ kind: "plot", expressions: ["x^2"], from?, to?, title? }` or `{ kind: "flow", steps }` or `{ kind: "concept", center, branches }` | `{ diagram: { ok, kind, svg, meta } }` |
+| POST | `/speech` | `{ audioBase64, mimeType?, language? }` | `{ text, provider }`, `503` when no transcription provider is configured |
+| GET | `/security/matrix` | — | `{ role, capabilities, matrix }` |
+| GET | `/audit?limit=100` | — | `{ entries }`, administrators only |
+| GET | `/privacy/export` | — | The caller's profile, conversations, documents, progress, quizzes and audit rows |
+| POST | `/privacy/delete` | `{ confirmation: "DELETE" }` | `{ deletedAt, removed }` |
+
+### Teacher tools (teacher and admin only)
+
+| Method | Path | Body | Result |
+| --- | --- | --- | --- |
+| POST | `/teacher/lesson-plan` | `{ subject, topic, minutes?, level?, objectives? }` | `{ plan }` |
+| GET | `/teacher/lesson-plans` | — | `{ plans }` |
+| DELETE | `/teacher/lesson-plans/:id` | — | `{ removed }` |
+| POST | `/teacher/question-paper` | `{ subject, topics?, count?, difficulty? }` | `{ paper }` with answer key and mark totals |
+| GET | `/teacher/question-papers` | — | `{ papers }` |
+| POST | `/teacher/assignments` | `{ subject, topic, dueDate?, tasks? }` | `{ assignment }` |
+| GET | `/teacher/assignments` | — | `{ assignments }` |
+| POST | `/teacher/evaluate` | `{ paperId, responses: { "<question number>": "<answer>" } }` | `{ evaluation }` |
+| GET | `/teacher/evaluations` | — | `{ evaluations }` |
+| GET | `/teacher/report?days=30&studentIds=a,b` | — | `{ report }` with per-student accuracy and next actions |
+
+Students receive `403` on every teacher route. `count` on a question paper sets the
+number of multiple-choice questions; short and long answers are added from the topics
+the paper covers, so the total can be higher than `count`.
+
+### Profile fields
+
+`PUT /profile` accepts `level`, `language`, `goals`, `age`, `grade`, `curriculum`,
+`subjects`, `weakTopics`, `strongTopics`, `accommodations` and `examDate`. Unknown
+accommodation ids are dropped and out-of-range ages are ignored rather than stored.

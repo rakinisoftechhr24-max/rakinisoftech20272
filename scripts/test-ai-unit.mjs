@@ -1,0 +1,194 @@
+// Unit and integration tests for the AI internals: extractors, chunking, rank
+// fusion, diversity selection, relevance gating and the verified knowledge pack.
+// Runs against a throwaway store directory, so no running server is required.
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import JSZip from "jszip";
+
+const tmp = mkdtempSync(path.join(os.tmpdir(), "rakini-ai-unit-"));
+process.env.AI_STORE_DIR = tmp;
+
+const failures = [];
+const check = (name, condition, detail = "") => {
+  if (condition) console.log(`  ok   ${name}`);
+  else {
+    console.log(`  FAIL ${name} ${detail}`);
+    failures.push(name);
+  }
+};
+
+const { extractTextPages } = await import("../server/ai/extractors/text.js");
+const { extractDocxPages } = await import("../server/ai/extractors/docx.js");
+const { extractPptxPages } = await import("../server/ai/extractors/pptx.js");
+const { extractImageText, shutdownOcr } = await import("../server/ai/extractors/image.js");
+const { sourceTypeFor } = await import("../server/ai/extractors/index.js");
+const { chunkPages, ingestDocument, searchDocuments, reciprocalRankFusion, maximalMarginalRelevance, embedLocal, documentStats } = await import("../server/ai/rag.js");
+const { KNOWLEDGE, knowledgeFor } = await import("../server/ai/knowledge.js");
+const { SUBJECTS } = await import("../server/ai/taxonomy.js");
+
+console.log("\n== extractors ==");
+const markdown = extractTextPages("# Ohm's law\nVoltage equals current times resistance.\n# Power\nPower is voltage times current.", { sourceType: "markdown" });
+check("markdown splits on headings", markdown.length === 2 && markdown[0].heading === "Ohm's law", JSON.stringify(markdown.map((page) => page.heading)));
+check("markdown keeps the body text", /current times resistance/.test(markdown[0].text));
+const plain = extractTextPages("Just one paragraph about photosynthesis.", { sourceType: "text" });
+check("plain text stays one page", plain.length === 1 && plain[0].heading === null);
+
+async function buildDocx() {
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+  zip.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
+  zip.file("word/document.xml", `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Newton's second law</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Force equals mass times acceleration for a fixed mass.</w:t></w:r></w:p>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Worked example</w:t></w:r></w:p>
+    <w:p><w:r><w:t>A 2 kg mass under 10 N accelerates at 5 m/s2.</w:t></w:r></w:p>
+  </w:body></w:document>`);
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
+const docxPages = await extractDocxPages(await buildDocx());
+check("docx extracts every paragraph", docxPages.length >= 1 && docxPages.map((page) => page.text).join(" ").includes("Force equals mass times acceleration"));
+check("docx keeps headings as sections", docxPages.some((page) => /Newton|Worked example/.test(page.heading || "")), JSON.stringify(docxPages.map((page) => page.heading)));
+
+async function buildPptx() {
+  const zip = new JSZip();
+  zip.file("ppt/slides/slide1.xml", `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Photosynthesis</a:t></a:r></a:p><a:p><a:r><a:t>Chlorophyll absorbs light energy in the chloroplast.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`);
+  zip.file("ppt/slides/slide2.xml", `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Light reactions</a:t></a:r></a:p><a:p><a:r><a:t>Water is split and oxygen is released.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`);
+  return zip.generateAsync({ type: "nodebuffer" });
+}
+
+const pptxPages = await extractPptxPages(await buildPptx());
+check("pptx extracts one page per slide", pptxPages.length === 2 && pptxPages[1].number === 2, JSON.stringify(pptxPages.map((page) => page.number)));
+check("pptx keeps slide titles", pptxPages[0].heading === "Photosynthesis", pptxPages[0].heading);
+check("pptx keeps slide body", /Water is split/.test(pptxPages[1].text));
+
+check("source type inferred from filename", sourceTypeFor({ filename: "notes.pptx" }) === "pptx" && sourceTypeFor({ filename: "scan.JPG" }) === "image");
+
+console.log("\n== image OCR ==");
+try {
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
+  const page = await browser.newPage({ viewport: { width: 800, height: 220 } });
+  await page.setContent('<body style="margin:0;background:#fff;font:26px Arial"><div style="padding:24px">Ohms law states that voltage equals current times resistance.</div></body>');
+  const shot = await page.screenshot({ type: "png" });
+  await browser.close();
+  const { text, confidence } = await extractImageText(shot);
+  check("OCR reads printed text", /voltage equals current/i.test(text), text.slice(0, 80));
+  check("OCR reports a confidence", confidence > 50, String(confidence));
+} catch (error) {
+  check("OCR runs", false, error.message);
+}
+
+console.log("\n== chunking and retrieval ==");
+const chunks = chunkPages([
+  { number: 1, heading: "Ohm's law", text: "Voltage equals current multiplied by resistance in a conductor at constant temperature. The unit of resistance is the ohm." },
+  { number: 2, heading: "Power", text: "Electrical power equals voltage multiplied by current. A 12 volt supply driving 3 amperes dissipates 36 watts." },
+]);
+check("chunks carry their page", chunks.every((chunk) => [1, 2].includes(chunk.page)));
+check("chunks carry their section", chunks[0].section === "Ohm's law", chunks[0].section);
+
+const identity = { collegeId: "unit-college", userId: "unit-student" };
+await ingestDocument({
+  collegeId: identity.collegeId,
+  userId: identity.userId,
+  title: "Grade 10 Physics Notes",
+  sourceType: "markdown",
+  pages: [
+    { number: 1, heading: "Ohm's law", text: "Ohm's law states that the potential difference across a conductor is directly proportional to the current through it at constant temperature. Resistance is measured in ohms." },
+    { number: 2, heading: "Electrical power", text: "Electrical power is the rate of energy transfer. Power equals voltage multiplied by current, and is measured in watts." },
+    { number: 3, heading: "Series circuits", text: "In a series circuit the current is the same through every component and the total resistance is the sum of the individual resistances." },
+  ],
+  metadata: { subject: "physics", level: "school" },
+});
+const hits = await searchDocuments(identity, "what does Ohm's law say about current and resistance");
+check("retrieval finds the right page", hits.length > 0 && hits[0].page === 1, JSON.stringify(hits.map((hit) => hit.page)));
+check("retrieval returns a section name", hits[0]?.section === "Ohm's law", hits[0]?.section);
+check("retrieval keeps the citation format", /^\[source: Grade 10 Physics Notes, page 1\]$/.test(hits[0]?.citation || ""), hits[0]?.citation);
+const unrelated = await searchDocuments(identity, "who wrote the play Hamlet");
+check("irrelevant questions retrieve nothing", unrelated.length === 0, JSON.stringify(unrelated.map((hit) => hit.title)));
+const stats = await documentStats(identity);
+check("document stats count chunks", stats.documents === 1 && stats.chunks >= 3, JSON.stringify(stats));
+
+const agreeing = reciprocalRankFusion([10, 9, 0], [0.9, 0.5, 0.1]);
+check("rank fusion keeps a clear winner when both metrics agree", agreeing[0] > agreeing[1] && agreeing[1] > agreeing[2], agreeing.map((value) => value.toFixed(4)).join(","));
+const split = reciprocalRankFusion([10, 5, 0], [0.9, 0.1, 0.2]);
+check("agreement on both metrics beats a single-metric win", split[0] > split[1], split.map((value) => value.toFixed(5)).join(","));
+check("mirror-image rankings tie", Math.abs(split[1] - split[2]) < 1e-9, split.map((value) => value.toFixed(5)).join(","));
+const duplicateVectors = [embedLocal("voltage current resistance"), embedLocal("voltage current resistance"), embedLocal("chlorophyll absorbs light energy")];
+const mmr = maximalMarginalRelevance([
+  { fused: 1, chunk: { vector: duplicateVectors[0], text: "a" } },
+  { fused: 0.95, chunk: { vector: duplicateVectors[1], text: "b" } },
+  { fused: 0.7, chunk: { vector: duplicateVectors[2], text: "c" } },
+], 2, 0.7);
+check("diversity selection drops the near-duplicate", mmr.length === 2 && mmr[1].chunk.text === "c", mmr.map((entry) => entry.chunk.text).join(","));
+
+console.log("\n== knowledge pack ==");
+check("knowledge pack grew past Phase 1", KNOWLEDGE.length >= 60, String(KNOWLEDGE.length));
+check("every subject has at least five entries", SUBJECTS.every((subject) => KNOWLEDGE.filter((entry) => entry.subject === subject.id).length >= 5), SUBJECTS.map((subject) => `${subject.id}:${KNOWLEDGE.filter((entry) => entry.subject === subject.id).length}`).join(" "));
+check("every entry names a real source", KNOWLEDGE.every((entry) => Array.isArray(entry.sources) && entry.sources.length > 0 && entry.sources.every((source) => source.title && source.title.length > 8)));
+check("every entry has a worked answer and checks", KNOWLEDGE.every((entry) => entry.worked?.answer && entry.checks?.length >= 1));
+check("topic lookup still works", knowledgeFor("physics", "electromagnetism")?.id === "physics-electromagnetism", knowledgeFor("physics", "electromagnetism")?.id);
+
+console.log("\n== adaptive teaching ==");
+const { adaptPlan, sanitizeProfilePatch, adaptationPrompt } = await import("../server/ai/adaptive.js");
+const teenProfile = sanitizeProfilePatch({ age: 14, level: "school", accommodations: ["dyslexia", "made-up"], weakTopics: ["algebra"] });
+check("profile patch drops unknown accommodation ids", teenProfile.accommodations.length === 1 && teenProfile.accommodations[0] === "dyslexia", JSON.stringify(teenProfile.accommodations));
+check("profile patch clamps age out of range", sanitizeProfilePatch({ age: 900 }).age === null);
+const weakPlan = adaptPlan({ classification: { subject: "mathematics", subjectName: "Mathematics", topic: "algebra", intent: "explain" }, profile: teenProfile, mode: "step-by-step" });
+check("weak topic slows pacing and hands over a step", weakPlan.depth === "guided" && weakPlan.pacing === "slow", JSON.stringify(weakPlan));
+check("accommodation guidance reaches the prompt", adaptationPrompt(weakPlan).includes("short sentences"));
+const strongPlan = adaptPlan({ classification: { subject: "mathematics", subjectName: "Mathematics", topic: "algebra", intent: "explain" }, profile: { level: "undergraduate", strongTopics: ["algebra"] }, mode: "step-by-step" });
+check("strong topic compresses the answer", strongPlan.depth === "brief" && strongPlan.pacing === "fast");
+const accuracyPlan = adaptPlan({ classification: { subject: "physics", subjectName: "Physics", topic: "optics", intent: "explain" }, profile: { level: "senior-school" }, attempts: [{ topic: "optics", correct: 1, total: 4 }], mode: "step-by-step" });
+check("recent low accuracy marks the topic weak", accuracyPlan.weakMatch === true && accuracyPlan.accuracy === 0.25);
+const examPlan = adaptPlan({ classification: { subject: "commerce", subjectName: "Commerce", topic: "accounting", intent: "explain" }, profile: { level: "senior-school" }, mode: "exam" });
+check("exam mode overrides depth", examPlan.depth === "exam");
+
+console.log("\n== verification tools ==");
+const { checkUnits, parseUnits } = await import("../server/ai/tools/units.js");
+const { runAdvanced } = await import("../server/ai/tools/advanced.js");
+const { verifyCode } = await import("../server/ai/tools/code.js");
+check("newton equals kg m / s^2", checkUnits("N", "kg*m/s^2").consistent === true);
+check("joule is not kg m / s", checkUnits("J", "kg*m/s").consistent === false);
+check("unknown units are refused", parseUnits("furlong").ok === false);
+check("quantity names resolve to SI dimensions", checkUnits("force", "kg*m/s^2").consistent === true && checkUnits("energy", "kg*m/s").consistent === false);
+const system = await runAdvanced({ operation: "system", equations: ["x + y = 5", "x - y = 1"], variables: ["x", "y"] });
+check("equation system solved", system.ok && system.solutions[0].x === "3" && system.solutions[0].y === "2", JSON.stringify(system).slice(0, 120));
+const matrix = await runAdvanced({ operation: "matrix", matrix: [[2, 3], [1, 4]], action: "determinant" });
+check("determinant computed", matrix.ok && matrix.result === "5", matrix.result);
+const eigen = await runAdvanced({ operation: "eigen", matrix: [[2, 0], [0, 3]] });
+check("eigenvalues computed", eigen.ok && eigen.eigenvalues.join(",") === "2,3", JSON.stringify(eigen.eigenvalues));
+const statsRun = await runAdvanced({ operation: "stats", values: [2, 4, 4, 4, 5, 5, 7, 9] });
+check("statistics match the textbook example", statsRun.ok && statsRun.stats.mean === 5 && statsRun.stats.populationStdDev === 2, JSON.stringify(statsRun.stats));
+const seriesResult = await runAdvanced({ operation: "series", expression: "sin(x)", order: 5 });
+check("taylor series expanded", seriesResult.ok && seriesResult.result.includes("x**3"), seriesResult.result);
+const sampled = await runAdvanced({ operation: "sample", expression: "x^2", from: -2, to: 2, points: 5 });
+check("expression sampled for plotting", sampled.ok && sampled.points.length === 5 && sampled.points[4][1] === 4, JSON.stringify(sampled.points));
+const codeRun = await verifyCode({ language: "python", code: "print(2 ** 3)", expectedOutput: "8" });
+check("sandbox output verified", codeRun.ok && codeRun.matched === true, JSON.stringify(codeRun).slice(0, 120));
+const codeMismatch = await verifyCode({ language: "python", code: "print(2 ** 3)", expectedOutput: "9" });
+check("wrong expected output is caught", codeMismatch.ok && codeMismatch.matched === false);
+
+console.log("\n== diagrams ==");
+const { plotDiagram, flowDiagram, conceptDiagram } = await import("../server/ai/diagrams.js");
+const plot = await plotDiagram({ expressions: ["x^2", "sin(x)"], from: -3, to: 3, title: "Two curves" });
+check("plot renders an svg with both curves", plot.ok && plot.svg.startsWith("<svg") && (plot.svg.match(/<path/g) || []).length >= 2);
+const flow = flowDiagram({ title: "Method", steps: ["First", "Second", "Third"] });
+check("flowchart renders numbered boxes", flow.ok && (flow.svg.match(/<rect/g) || []).length === 4);
+const concept = conceptDiagram({ title: "Cells", center: "Cell", branches: ["Nucleus", "Membrane", "Cytoplasm"] });
+check("concept map renders branches", concept.ok && concept.svg.includes("Nucleus"));
+const unsafe = flowDiagram({ title: "Escape", steps: ["<script>alert(1)</script>"] });
+check("diagram text is escaped", unsafe.ok && !unsafe.svg.includes("<script>alert"));
+const refused = await plotDiagram({ expressions: ["<script>alert(1)</script>"] });
+check("non-mathematical expressions are refused", refused.ok === false && refused.reason === "invalid_expression", JSON.stringify(refused).slice(0, 120));
+
+await shutdownOcr();
+rmSync(tmp, { recursive: true, force: true });
+console.log("\n== summary ==");
+if (failures.length) {
+  console.log(`FAIL ${failures.length} check(s): ${failures.join(", ")}`);
+  process.exitCode = 1;
+} else {
+  console.log("ok   AI unit suite passed");
+}

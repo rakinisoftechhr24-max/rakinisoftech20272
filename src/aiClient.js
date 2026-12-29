@@ -31,6 +31,26 @@ export function createAiApi({ role, teacher, student, auth }) {
     profile: () => request("/profile"),
     saveProfile: (body) => request("/profile", { method: "PUT", body: JSON.stringify(body) }),
     progress: () => request("/progress"),
+    tools: () => request("/tools"),
+    verify: (body) => request("/verify", { method: "POST", body: JSON.stringify(body) }),
+    diagram: (body) => request("/diagram", { method: "POST", body: JSON.stringify(body) }),
+    speech: (body) => request("/speech", { method: "POST", body: JSON.stringify(body) }),
+    securityMatrix: () => request("/security/matrix"),
+    audit: (limit = 100) => request(`/audit?limit=${limit}`),
+    exportData: () => request("/privacy/export"),
+    deleteData: (confirmation) => request("/privacy/delete", { method: "POST", body: JSON.stringify({ confirmation }) }),
+    teacher: {
+      createLessonPlan: (body) => request("/teacher/lesson-plan", { method: "POST", body: JSON.stringify(body) }),
+      lessonPlans: () => request("/teacher/lesson-plans"),
+      deleteLessonPlan: (id) => request(`/teacher/lesson-plans/${id}`, { method: "DELETE" }),
+      createQuestionPaper: (body) => request("/teacher/question-paper", { method: "POST", body: JSON.stringify(body) }),
+      questionPapers: () => request("/teacher/question-papers"),
+      createAssignment: (body) => request("/teacher/assignments", { method: "POST", body: JSON.stringify(body) }),
+      assignments: () => request("/teacher/assignments"),
+      evaluate: (body) => request("/teacher/evaluate", { method: "POST", body: JSON.stringify(body) }),
+      evaluations: () => request("/teacher/evaluations"),
+      report: ({ studentIds = [], days = 30 } = {}) => request(`/teacher/report?days=${days}${studentIds.length ? `&studentIds=${encodeURIComponent(studentIds.join(","))}` : ""}`),
+    },
 
     async streamChat({ question, mode, conversationId, language, onToken, signal }) {
       const response = await fetch(`${BASE}/chat`, {

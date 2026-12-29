@@ -3,9 +3,13 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import {
   Atom, BookOpen, CheckCircle2, Code2, Compass, Cpu, Dna, FlaskConical, GraduationCap, Landmark,
-  Languages, Loader2, Microscope, Plus, Send, ShieldAlert, Sigma, Sparkles, Trash2, TrendingUp, Upload, Wrench,
+  Languages, Loader2, Mic, Microscope, Plus, Presentation, Send, ShieldAlert, Sigma, Sparkles,
+  Trash2, TrendingUp, Upload, Volume2, VolumeX, Wrench,
 } from "lucide-react";
 import { createAiApi } from "./aiClient";
+import AIProfilePanel from "./AIProfilePanel";
+import AITeacherStudio from "./AITeacherStudio";
+import { useSpeech } from "./useSpeech";
 import "./aiTutor.css";
 
 const AGENT_ICONS = {
@@ -198,6 +202,45 @@ function InsightPanel({ meta, status }) {
           <div className="ai-math-card">
             <code>{meta.math.operation} {meta.math.expression}</code>
             <div className="ai-math-result"><MathBlock expression={meta.math.latex} display /></div>
+          </div>
+        </>
+      )}
+
+      {meta.adaptation && (
+        <>
+          <span className="ai-eyebrow">Adaptation</span>
+          <dl className="ai-kv">
+            <div><dt>Depth</dt><dd>{meta.adaptation.depth}</dd></div>
+            <div><dt>Pacing</dt><dd>{meta.adaptation.pacing}</dd></div>
+            <div><dt>Vocabulary</dt><dd>{meta.adaptation.vocabulary}</dd></div>
+            {typeof meta.adaptation.accuracy === "number" && (
+              <div><dt>Recent accuracy</dt><dd>{Math.round(meta.adaptation.accuracy * 100)}%</dd></div>
+            )}
+          </dl>
+          {meta.adaptation.reasons?.length > 0 && (
+            <ul className="ai-hint-list">
+              {meta.adaptation.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+            </ul>
+          )}
+        </>
+      )}
+
+      {meta.units && (
+        <>
+          <span className="ai-eyebrow">Unit check</span>
+          <div className="ai-math-card">
+            <code>{meta.units.left} ?= {meta.units.right}</code>
+            <p className="ai-hint">{meta.units.detail}</p>
+          </div>
+        </>
+      )}
+
+      {meta.code && (
+        <>
+          <span className="ai-eyebrow">Sandbox run</span>
+          <div className="ai-math-card">
+            <code>{meta.code.language} · exit {meta.code.exitCode}</code>
+            <pre className="ai-output">{meta.code.stdout || meta.code.stderr || "(no output)"}</pre>
           </div>
         </>
       )}
@@ -442,9 +485,14 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
   const [documents, setDocuments] = useState([]);
   const [progress, setProgress] = useState(null);
   const [selectedAgent, setSelectedAgent] = useState(null);
+  const [view, setView] = useState("tutor");
+  const [readAloud, setReadAloud] = useState(false);
   const endRef = useRef(null);
   const abortRef = useRef(null);
   const notify = useCallback((message) => onToast?.(message), [onToast]);
+  const speech = useSpeech({ onText: (text) => setQuestion(text), onError: notify });
+  const speakRef = useRef(readAloud);
+  speakRef.current = readAloud;
 
   const loadDocuments = useCallback(async () => {
     try {
@@ -485,6 +533,7 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
   }, [messages]);
 
   const lastMeta = useMemo(() => [...messages].reverse().find((message) => message.meta)?.meta || null, [messages]);
+  const canTeach = role === "teacher" || role === "admin";
 
   const ask = async (text) => {
     const prompt = (text ?? question).trim();
@@ -494,6 +543,7 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
     setMessages((current) => [...current, { role: "user", content: prompt }, { role: "assistant", content: "", meta: null }]);
     const controller = new AbortController();
     abortRef.current = controller;
+    let answerText = "";
     try {
       const final = await api.streamChat({
         question: prompt,
@@ -501,6 +551,7 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
         conversationId,
         signal: controller.signal,
         onToken: (token) => {
+          answerText += token;
           setMessages((current) => {
             const next = [...current];
             const last = next[next.length - 1];
@@ -510,6 +561,7 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
         },
       });
       if (final?.conversationId) setConversationId(final.conversationId);
+      if (speakRef.current && answerText) speech.speak(answerText);
       setMessages((current) => {
         const next = [...current];
         const last = next[next.length - 1];
@@ -547,6 +599,26 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
           <p>One teacher, twelve specialists. Ask anything, see the working, check the source.</p>
         </div>
         <div className="ai-header-actions">
+          <div className="ai-view-switch" role="tablist">
+            <button role="tab" aria-selected={view === "tutor"} className={view === "tutor" ? "ai-view-active" : ""} onClick={() => setView("tutor")}>Tutor</button>
+            {canTeach && (
+              <button role="tab" aria-selected={view === "studio"} className={view === "studio" ? "ai-view-active" : ""} onClick={() => setView("studio")}>
+                <Presentation size={14} /> Teacher studio
+              </button>
+            )}
+          </div>
+          {speech.synthSupported && (
+            <button
+              className={`ai-button${readAloud ? " ai-button-primary" : ""}`}
+              onClick={() => {
+                setReadAloud((current) => !current);
+                if (readAloud) speech.stopSpeaking();
+              }}
+              aria-pressed={readAloud}
+            >
+              {readAloud ? <Volume2 size={15} /> : <VolumeX size={15} />} Read aloud
+            </button>
+          )}
           <span className={`ai-provider ai-provider-${status?.configured ? "live" : "notes"}`}>
             {status?.configured ? `Model: ${status.model}` : "Verified notes mode"}
           </span>
@@ -557,6 +629,9 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
         </div>
       </header>
 
+      {view === "studio" && canTeach ? (
+        <AITeacherStudio api={api} subjects={catalog.subjects} onToast={notify} />
+      ) : (
       <div className="ai-layout">
         <aside className="ai-rail">
           <span className="ai-eyebrow">Teacher agents</span>
@@ -609,7 +684,23 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
                 </div>
                 {message.role === "assistant"
                   ? message.content
-                    ? <RichText text={message.content} />
+                    ? (
+                      <>
+                        <RichText text={message.content} />
+                        {message.meta?.diagram?.svg && (
+                          <figure className="ai-diagram">
+                            <div dangerouslySetInnerHTML={{ __html: message.meta.diagram.svg }} />
+                            <figcaption>{message.meta.diagram.kind === "plot" ? "Plot drawn from the expression" : message.meta.diagram.kind === "flow" ? "Method flow" : "Concept map"}</figcaption>
+                          </figure>
+                        )}
+                        {speech.synthSupported && (
+                          <button className="ai-speak" onClick={() => (speech.speaking ? speech.stopSpeaking() : speech.speak(message.content))}>
+                            {speech.speaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                            {speech.speaking ? "Stop" : "Listen"}
+                          </button>
+                        )}
+                      </>
+                    )
                     : <p className="ai-thinking"><Loader2 size={15} className="ai-spin" /> Routing to the right teacher…</p>
                   : <p className="ai-question">{message.content}</p>}
               </article>
@@ -636,6 +727,18 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
                 }
               }}
             />
+            {speech.recognitionSupported && (
+              <button
+                type="button"
+                className={`ai-mic${speech.listening ? " ai-mic-live" : ""}`}
+                onClick={() => (speech.listening ? speech.stopListening() : speech.startListening())}
+                aria-pressed={speech.listening}
+                aria-label={speech.listening ? "Stop dictating" : "Dictate a question"}
+                title={speech.listening ? "Stop dictating" : "Dictate a question"}
+              >
+                <Mic size={17} />
+              </button>
+            )}
             <button type="submit" className="ai-send" disabled={busy || !question.trim()} aria-label="Send question">
               {busy ? <Loader2 size={17} className="ai-spin" /> : <Send size={17} />}
             </button>
@@ -647,12 +750,15 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
             <button role="tab" aria-selected={tab === "insight"} className={tab === "insight" ? "ai-tab-active" : ""} onClick={() => setTab("insight")}>Insight</button>
             <button role="tab" aria-selected={tab === "documents"} className={tab === "documents" ? "ai-tab-active" : ""} onClick={() => setTab("documents")}>Documents</button>
             <button role="tab" aria-selected={tab === "practice"} className={tab === "practice" ? "ai-tab-active" : ""} onClick={() => setTab("practice")}>Practice</button>
+            <button role="tab" aria-selected={tab === "profile"} className={tab === "profile" ? "ai-tab-active" : ""} onClick={() => setTab("profile")}>Profile</button>
           </div>
           {tab === "insight" && <InsightPanel meta={lastMeta} status={status} />}
           {tab === "documents" && <DocumentsPanel api={api} documents={documents} onRefresh={loadDocuments} onToast={notify} />}
           {tab === "practice" && <PracticePanel api={api} subjects={catalog.subjects} progress={progress} onToast={notify} onProgress={loadProgress} />}
+          {tab === "profile" && <AIProfilePanel api={api} subjects={catalog.subjects} onToast={notify} onSaved={() => { loadProgress(); }} />}
         </aside>
       </div>
+      )}
     </div>
   );
 }

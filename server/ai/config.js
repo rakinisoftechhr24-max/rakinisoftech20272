@@ -16,6 +16,15 @@ export const aiConfig = {
   maxQuestionChars: number(process.env.AI_MAX_QUESTION_CHARS, 6000),
   rateLimit: number(process.env.AI_RATE_LIMIT, 40),
   rateWindowMs: number(process.env.AI_RATE_WINDOW_MS, 60000),
+  userRateLimit: number(process.env.AI_USER_RATE_LIMIT, 240),
+  transcriptionModel: process.env.AI_TRANSCRIPTION_MODEL || "whisper-1",
+  maxUploadMb: {
+    pdf: number(process.env.AI_MAX_PDF_MB, 5),
+    docx: number(process.env.AI_MAX_OFFICE_MB, 5),
+    pptx: number(process.env.AI_MAX_OFFICE_MB, 5),
+    image: number(process.env.AI_MAX_IMAGE_MB, 5),
+    audio: number(process.env.AI_MAX_AUDIO_MB, 15),
+  },
 };
 
 export function llmConfigured() {

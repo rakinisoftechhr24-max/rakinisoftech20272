@@ -18,6 +18,26 @@ export function verifyResponse({ answer, plan }) {
     });
   }
 
+  if (plan.unitCheck) {
+    const unit = plan.unitCheck;
+    checks.push({
+      id: "units",
+      status: unit.ok ? (unit.consistent ? "pass" : "warn") : "warn",
+      detail: unit.ok ? unit.detail : `Unit check did not run: ${unit.reason}.`,
+    });
+  }
+
+  if (plan.codeCheck) {
+    const code = plan.codeCheck;
+    checks.push({
+      id: "code",
+      status: code.ok ? "pass" : "warn",
+      detail: code.ok
+        ? `Sandbox ran ${code.language} and exited with status ${code.exitCode}.`
+        : `The sandbox did not run the snippet: ${code.detail || code.reason}.`,
+    });
+  }
+
   const cited = [...String(answer).matchAll(CITATION_PATTERN)].map((match) => ({
     title: match[1].trim(),
     page: match[2] ? match[2].trim() : null,
@@ -54,12 +74,14 @@ export function verifyResponse({ answer, plan }) {
     + (knowledge ? 0.12 : 0)
     + (sources.length > 0 ? 0.08 : 0)
     + (plan.mathResult?.ok ? 0.12 : 0)
+    + (plan.unitCheck?.ok && plan.unitCheck.consistent ? 0.06 : 0)
+    + (plan.codeCheck?.ok ? 0.08 : 0)
     - (failed.length * 0.25)
     - (warnings.length * 0.05)));
 
   return {
     checks,
     confidence: Number(confidence.toFixed(2)),
-    verified: failed.length === 0 && (Boolean(knowledge) || sources.length > 0 || Boolean(plan.mathResult?.ok)),
+    verified: failed.length === 0 && (Boolean(knowledge) || sources.length > 0 || Boolean(plan.mathResult?.ok) || Boolean(plan.codeCheck?.ok)),
   };
 }

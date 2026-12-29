@@ -44,6 +44,12 @@ function keywordHits(text, index, keyword) {
   return index.has(normalizedKeyword) ? 1 : 0;
 }
 
+// A topic's own id and name are vocabulary too: "explain differentiation" names the
+// topic without using any of its curated keywords.
+function topicVocabulary(topic) {
+  return [...topic.keywords, topic.id.replace(/-/g, " "), ...tokenize(topic.name)];
+}
+
 function scoreKeywords(text, index, keywords) {
   let score = 0;
   for (const keyword of keywords) {
@@ -117,7 +123,7 @@ function subjectScores(question) {
   const scores = SUBJECTS.map((subject) => {
     // Topic vocabulary is more specific than subject vocabulary, so it also
     // counts when deciding which subject owns the question.
-    const topicScore = subject.topics.reduce((best, topic) => Math.max(best, scoreKeywords(text, index, topic.keywords)), 0);
+    const topicScore = subject.topics.reduce((best, topic) => Math.max(best, scoreKeywords(text, index, topicVocabulary(topic))), 0);
     let score = scoreKeywords(text, index, subject.keywords) + topicScore;
     const looksChemical = /[A-Z][a-z]?\d/.test(question) && /->|→|\+/.test(question);
     if (subject.id === "mathematics" && MATH_SYMBOL.test(question) && !looksChemical) score += 2;
@@ -133,7 +139,7 @@ function bestTopic(subject, question) {
   const index = buildIndex(text);
   let best = null;
   for (const topic of subject.topics) {
-    const score = scoreKeywords(text, index, topic.keywords);
+    const score = scoreKeywords(text, index, topicVocabulary(topic));
     if (score > 0 && (!best || score > best.score)) best = { topic, score };
   }
   return best ? best.topic : null;

@@ -1,6 +1,10 @@
+import { EXTENDED_ENTRIES } from "./knowledge/index.js";
+import { WORKED_SUPPLEMENTS } from "./knowledge/worked-supplements.js";
+
 // Curated seed corpus. Every entry states only settled textbook content and
 // names a real source so the answer can be checked; nothing here is generated.
-const ENTRIES = [
+// The Phase 2 expansion lives in server/ai/knowledge/ and is appended below.
+const SEED_ENTRIES = [
   {
     id: "mathematics-differentiation",
     subject: "mathematics",
@@ -816,6 +820,12 @@ const ENTRIES = [
     sources: [{ title: "Roediger and Karpicke, Test-Enhanced Learning, 2006", kind: "review" }],
   },
 ];
+
+const ENTRIES = [...SEED_ENTRIES, ...EXTENDED_ENTRIES].map((entry) => (
+  entry.worked || !WORKED_SUPPLEMENTS[entry.id]
+    ? entry
+    : { ...entry, worked: WORKED_SUPPLEMENTS[entry.id] }
+));
 
 export const KNOWLEDGE = ENTRIES;
 

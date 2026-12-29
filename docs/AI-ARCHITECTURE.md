@@ -207,3 +207,96 @@ citation, honesty on unknown questions, prompt-injection resistance, quiz markin
 progress derivation, access control, conversation storage, SSE streaming and the
 browser workspace. It runs inside `npm run test:all` alongside the results, exams
 and platform suites.
+
+## 12. Phase 2 additions
+
+### Adaptive teaching (`server/ai/adaptive.js`)
+
+`adaptPlan({ classification, profile, attempts, mode })` is pure and deterministic. It
+returns a plan with `depth` (`guided`, `standard`, `exam`, `brief`), `pacing` (`slow`,
+`normal`, `fast`), `vocabulary` (`plain`, `standard`, `technical`), a list of reasons,
+and the recent accuracy for the routed topic when the student has attempts. Inputs:
+
+- profile level, age (mapped through `levelFromAge`), grade, curriculum, exam date;
+- `weakTopics` / `strongTopics` chosen by the student;
+- recent attempts from the progress log (below 60% is weak, at or above 80% strong);
+- accessibility accommodations (`dyslexia`, `adhd`, `esl`, `low_vision`), each of which
+  contributes a wording rule to the prompt.
+
+The engine adds the adaptation to the system prompt and reports it as
+`meta.adaptation`, so a teacher can see why an answer was long, short or exam-shaped.
+
+### Verification (`server/ai/tools/advanced.js`, `units.js`, `code.js`)
+
+| Tool | What it proves |
+| --- | --- |
+| `advanced.system` | solves linear systems with SymPy and returns each variable |
+| `advanced.matrix` | determinant, inverse, rank, transpose, trace |
+| `advanced.eigen` | eigenvalues and eigenvectors |
+| `advanced.stats` | count, mean, median, mode, variance and standard deviation |
+| `advanced.series` | Taylor expansion to a requested order |
+| `advanced.sample` | numeric samples of an expression for plotting |
+| `checkUnits` | dimension vectors for both sides of an equation, plus the quantity name; quantity words such as `force` resolve to their SI dimensions |
+| `verifyCode` | runs a fenced snippet in the existing sandbox and compares stdout |
+
+`verify.js` folds unit and code results into the same `checks` list as maths and
+grounding, so `meta.verified` and the confidence score reflect every tool that ran.
+
+### Diagrams (`server/ai/diagrams.js`)
+
+`buildDiagram({ kind })` returns server-rendered SVG:
+
+- `plot` — samples the expression through `advanced.sample` and draws axes, grid and one
+  path per expression; expression input is validated before it reaches SymPy;
+- `flow` — numbered boxes for a method, connected top to bottom;
+- `concept` — a centre node with labelled branches.
+
+All text is escaped. Expressions that are not mathematical are refused with
+`invalid_expression` instead of being passed through. The chat path extracts an
+expression from phrases such as "plot the graph of x^2 from -3 to 3" and attaches the
+SVG as `meta.diagram`.
+
+### Teacher tools (`server/ai/teacher.js`)
+
+Every artefact is generated from the curated knowledge pack and the quiz bank, so it
+carries its sources:
+
+- lesson plan: objectives, six-block timeline that adds up to the requested minutes,
+  misconceptions, checks, differentiation and homework;
+- question paper: multiple-choice items from the bank, short answers from entry checks,
+  long answers from worked examples, with an answer key and mark totals;
+- assignment: tasks, marks and rubric;
+- evaluation: marks multiple-choice exactly, numbers with tolerance, and text by key
+  idea coverage; anything uncertain is returned as `needs-review` rather than guessed;
+- class report: attempts, accuracy, active days and weakest topics per student over a
+  window, with next actions.
+
+### Storage (`db/schema.sql`, `server/ai/db.js`, `server/ai/store.js`)
+
+The store keeps the same in-memory document API, but persistence is pluggable:
+
+- `json` (default) — the existing atomic JSON file;
+- `pglite` — embedded Postgres, used by the database tests and offline installs;
+- `postgres` — node-postgres pool against `DATABASE_URL`.
+
+Each table keeps the full record in `data` and promotes the columns used for filtering
+(college, user, kind, timestamps), so loading returns exactly what was saved and reports
+do not scan JSON. Writes are diffed per collection with content hashes, so a chat turn
+does not rewrite every document. `scripts/migrate-store.mjs` imports an existing JSON
+store; re-running it converges the database to the file.
+
+### Security (`server/ai/security.js`)
+
+- a capability matrix (`ai.chat`, `ai.teacher.tools`, `ai.audit.read`, `ai.privacy.delete`,
+  …) with `can`, `requireCapability` and `capabilitiesFor` used by the routes;
+- an audit log in the store, scoped to a college, readable by administrators, with email,
+  phone and long numbers redacted before storage;
+- a per-user hourly quota next to the existing global limiter;
+- privacy endpoints that export and delete a user's own AI data after an explicit
+  `DELETE` confirmation.
+
+### Voice (`src/useSpeech.js`, `POST /api/ai/speech`)
+
+Dictation uses the browser speech engine where available; the server endpoint
+transcribes recorded audio when a transcription provider is configured. Read-aloud uses
+the system voice, so it costs nothing and works offline.

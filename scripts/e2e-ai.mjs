@@ -52,7 +52,7 @@ async function apiSuite() {
     ["Explain photosynthesis in plants", "biology", "photosynthesis"],
     ["How do I balance H2 + O2 -> H2O?", "chemistry", "mole-concept"],
     ["Why does my Python code raise IndexError?", "programming", "python"],
-    ["What is the time complexity of binary search?", "computer-science", "algorithms"],
+    ["What is the time complexity of binary search?", "computer-science", "complexity"],
     ["Explain Ohm's law with an example", "physics", "electromagnetism"],
     ["What caused the First World War?", "humanities", "history"],
     ["difference between debit and credit in accounting", "commerce", "accounting"],
@@ -170,6 +170,67 @@ async function apiSuite() {
   check("stream carries routing metadata", frames.some((frame) => frame.includes("\"subjectName\"")));
 }
 
+const teacherIdentity = {
+  "Content-Type": "application/json",
+  "x-rakini-role": "teacher",
+  "x-rakini-user": "ai-test-teacher",
+  "x-rakini-name": "Test%20Teacher",
+  "x-rakini-college": "riverdale-academy",
+};
+
+async function teacherApi(path, options = {}) {
+  const response = await fetch(`${API}/api/ai${path}`, { ...options, headers: { ...teacherIdentity, ...(options.headers || {}) } });
+  const payload = await response.json().catch(() => ({}));
+  return { status: response.status, payload };
+}
+
+async function phase2Suite() {
+  console.log("\n== diagrams and verification ==");
+  const plot = await api("/diagram", { method: "POST", body: JSON.stringify({ kind: "plot", expressions: ["x^2"], from: -3, to: 3, title: "y = x^2" }) });
+  check("plot diagram renders an svg", plot.status === 200 && plot.payload.diagram?.svg?.startsWith("<svg"), JSON.stringify(plot.payload).slice(0, 90));
+  const badDiagram = await api("/diagram", { method: "POST", body: JSON.stringify({ kind: "nope" }) });
+  check("unknown diagram kind is rejected", badDiagram.status === 400, String(badDiagram.status));
+  const unsafe = await api("/diagram", { method: "POST", body: JSON.stringify({ kind: "plot", expressions: ["<script>alert(1)</script>"] }) });
+  check("non-mathematical plot input is refused", unsafe.status === 200 && unsafe.payload.diagram?.ok === false, JSON.stringify(unsafe.payload).slice(0, 90));
+
+  const plotChat = await chat("plot the graph of x^2 from -3 to 3");
+  check("chat attaches a plot to the answer", plotChat.meta?.diagram?.kind === "plot" && plotChat.meta.diagram.svg.length > 1000, JSON.stringify(plotChat.meta?.diagram?.kind));
+  const unitsChat = await chat("Are the units of force and kg*m/s^2 the same?");
+  check("chat verifies units", unitsChat.meta?.units?.consistent === true, JSON.stringify(unitsChat.meta?.units));
+  const codeChat = await chat("Run this code and tell me the output:\n```python\nprint(2 ** 3)\n```");
+  check("chat runs code in the sandbox", codeChat.meta?.code?.exitCode === 0, JSON.stringify(codeChat.meta?.code));
+
+  console.log("\n== teacher tools and access control ==");
+  const blocked = await api("/teacher/lesson-plan", { method: "POST", body: JSON.stringify({ subject: "mathematics", topic: "algebra" }) });
+  check("students cannot build lesson plans", blocked.status === 403, String(blocked.status));
+  const planResponse = await teacherApi("/teacher/lesson-plan", { method: "POST", body: JSON.stringify({ subject: "mathematics", topic: "algebra", minutes: 60 }) });
+  const plan = planResponse.payload.plan;
+  check("lesson plan is created", planResponse.status === 200 && plan?.blocks?.length >= 5, String(planResponse.status));
+  check("lesson plan timeline fills the hour", plan?.blocks?.reduce((sum, block) => sum + block.minutes, 0) === 60, JSON.stringify(plan?.blocks?.map((block) => block.minutes)));
+  check("lesson plan cites its sources", Array.isArray(plan?.sources) && plan.sources.length > 0);
+
+  const paperResponse = await teacherApi("/teacher/question-paper", { method: "POST", body: JSON.stringify({ subject: "physics", topics: ["electromagnetism"], count: 3 }) });
+  const paper = paperResponse.payload.paper;
+  check("question paper is created with an answer key", paperResponse.status === 200 && paper?.questions?.length >= 1 && paper.questions.every((question) => question.answer));
+  const mcq = paper?.questions?.find((question) => question.type === "mcq");
+  const evaluation = await teacherApi("/teacher/evaluate", { method: "POST", body: JSON.stringify({ paperId: paper.id, responses: { [mcq.number]: mcq.answer } }) });
+  check("correct answer is marked correct", evaluation.payload.evaluation?.items?.find((item) => item.number === mcq.number)?.verdict === "correct", JSON.stringify(evaluation.payload).slice(0, 120));
+
+  const report = await teacherApi("/teacher/report?days=30");
+  check("class report returns a summary", report.status === 200 && typeof report.payload.report?.summary?.students === "number");
+
+  const matrix = await api("/security/matrix");
+  check("students do not receive teacher capabilities", matrix.payload.capabilities.includes("ai.chat") && !matrix.payload.capabilities.includes("ai.teacher.tools"));
+  const auditBlocked = await api("/audit");
+  check("students cannot read the audit log", auditBlocked.status === 403, String(auditBlocked.status));
+  const adminAudit = await api("/audit", { headers: { "x-rakini-role": "admin", "x-rakini-user": "ai-test-admin" } });
+  check("administrators can read the audit log", adminAudit.status === 200 && adminAudit.payload.entries.length > 0, String(adminAudit.payload.entries?.length));
+  const exportData = await api("/privacy/export");
+  check("a user can export their own data", exportData.status === 200 && Array.isArray(exportData.payload.conversations) && "profile" in exportData.payload);
+  const speech = await api("/speech", { method: "POST", body: JSON.stringify({ audioBase64: "" }) });
+  check("speech endpoint answers predictably without audio", speech.status === 400 || speech.status === 503, String(speech.status));
+}
+
 async function uiSuite() {
   console.log("\n== browser workspace ==");
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
@@ -183,6 +244,7 @@ async function uiSuite() {
     await page.locator(".sidebar button", { hasText: "AI Tutor" }).first().click();
     await page.locator(".ai-header h1").waitFor({ timeout: 15000 });
     check("workspace opens", (await page.locator(".ai-header h1").innerText()) === "AI Teacher");
+    await page.waitForFunction(() => document.querySelectorAll(".ai-agent").length === 12, null, { timeout: 15000 }).catch(() => {});
     check("all twelve agents are listed", (await page.locator(".ai-agent").count()) === 12);
 
     await page.locator(".ai-suggestions button").first().click();
@@ -193,9 +255,22 @@ async function uiSuite() {
     check("mathematics renders through KaTeX", (await page.locator(".ai-message-assistant .katex").count()) > 0);
 
     await page.locator(".ai-tabs button", { hasText: "Insight" }).click();
-    const insight = await page.locator(".ai-kv").innerText();
+    const insight = await page.locator(".ai-kv").first().innerText();
     check("insight panel shows the subject", /Mathematics/i.test(insight), insight.slice(0, 80));
     check("verification checks are listed", (await page.locator(".ai-checks li").count()) >= 1);
+
+    await page.locator(".ai-suggestions button").first().click().catch(() => {});
+    await page.locator(".ai-composer textarea").fill("plot the graph of x^2 from -3 to 3");
+    await page.locator(".ai-send").click();
+    await page.locator(".ai-diagram svg").last().waitFor({ timeout: 25000 }).catch(() => {});
+    check("a plot is drawn in the thread", (await page.locator(".ai-diagram svg").count()) > 0);
+
+    await page.locator(".ai-tabs button", { hasText: "Profile" }).click();
+    await page.locator(".ai-profile").waitFor({ timeout: 10000 });
+    await page.locator(".ai-profile label", { hasText: "Age" }).locator("input").fill("15");
+    await page.locator(".ai-profile .ai-button-primary").click();
+    await page.waitForTimeout(1200);
+    check("learning profile saves", (await page.locator(".ai-profile label", { hasText: "Age" }).locator("input").inputValue()) === "15");
 
     await page.locator(".ai-tabs button", { hasText: "Documents" }).click();
     await page.locator(".ai-docs .ai-input").fill("Class 10 Biology Notes");
@@ -232,6 +307,7 @@ async function uiSuite() {
 
 async function main() {
   await apiSuite();
+  await phase2Suite();
   await uiSuite();
   console.log("\n== summary ==");
   if (failures.length) {
