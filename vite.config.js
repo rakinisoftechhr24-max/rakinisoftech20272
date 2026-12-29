@@ -4,6 +4,8 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
+    port: 12000,
+    strictPort: true,
     allowedHosts: [".adcproxy.io", ".all-hands.dev"],
     proxy: {
       "/api": {
