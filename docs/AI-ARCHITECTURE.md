@@ -1,0 +1,209 @@
+# Rakini AI — Universal AI Teacher and Personal Tutor
+
+Rakini AI is the teaching layer of the Rakini platform. One assistant becomes the
+right specialist for each question, shows its working, cites what it used, and
+says plainly when it cannot verify something.
+
+This document describes what is implemented in this repository. Anything that is
+planned rather than built is marked **planned**.
+
+## 1. Product position
+
+| Item | Value |
+| --- | --- |
+| Vision | One AI teacher that becomes multiple expert subject teachers |
+| Company | Rakini Softech Pvt. Ltd. |
+| Surfaces | Web (this repository), Android and iOS (**planned**: the HTTP API is the shared contract) |
+| Modes | 10 teaching modes: simple, detailed, step-by-step, beginner, intermediate, advanced, professional, research, exam, interactive |
+| Levels | School (6–10), senior school (11–12), undergraduate, postgraduate, professional |
+| Languages | English, Marathi, Hindi, Sanskrit, French, German, Spanish, Arabic, Chinese, Japanese (interface and routing in place; full translation needs a configured model) |
+
+## 2. Architecture
+
+```mermaid
+flowchart TD
+  U[Student or teacher] -->|question| W[Web workspace<br/>src/AITutor.jsx]
+  W -->|POST /api/ai/chat| R[AI routes<br/>server/aiRoutes.js]
+  R --> I[Identity<br/>resolveResultIdentity]
+  R --> E[Teaching engine<br/>server/ai/engine.js]
+  E --> C[Classifier<br/>subject, topic, level, intent, language]
+  C --> A[Agent router<br/>primary + collaborating teachers]
+  E --> K[Verified knowledge pack<br/>24 curated entries with real sources]
+  E --> D[Retrieval<br/>BM25 + hashed embeddings over the student's documents]
+  E --> M[Symbolic tools<br/>SymPy: solve, differentiate, integrate, verify]
+  E --> P[Model provider<br/>OpenAI-compatible, optional]
+  E --> V[Verification<br/>maths, citations, grounding, confidence]
+  V --> R
+  R --> S[JSON store<br/>server/data/ai/store.json]
+  R -->|SSE tokens + metadata| W
+```
+
+### Layers
+
+| Layer | File | Responsibility |
+| --- | --- | --- |
+| Configuration | `server/ai/config.js` | Provider, model, limits, rate limit; no secrets in code |
+| Providers | `server/ai/providers.js` | Chat completions, streaming, embeddings against any OpenAI-compatible endpoint |
+| Taxonomy | `server/ai/taxonomy.js` | 12 subjects, 100+ topics, keyword vocabulary, levels, modes, languages |
+| Agents | `server/ai/agents.js` | 12 specialist teacher agents with pedagogy and honesty rules |
+| Classifier | `server/ai/classifier.js` | Subject, topic, intent, level and language detection with stemming and shape heuristics |
+| Router | `server/ai/router.js` | Chooses the answering agent, adds collaborators when a question spans subjects |
+| Knowledge | `server/ai/knowledge.js` | Curated, source-named teaching entries used as grounding |
+| Retrieval | `server/ai/rag.js` | Chunking, local hashed embeddings, BM25 hybrid search, page citations |
+| PDF | `server/ai/pdf.js` | Page-by-page text extraction with pdfjs |
+| Tools | `server/ai/tools/math.js` | SymPy bridge with expression whitelisting and timeouts |
+| Engine | `server/ai/engine.js` | Planning, prompt assembly, offline composition, streaming, fallback |
+| Verification | `server/ai/verify.js` | Independent checks that run on every answer |
+| Practice | `server/ai/quizBank.js` | 22 curated items with exact marking |
+| Store | `server/ai/store.js` | Atomic JSON persistence (documents, conversations, quizzes, progress, profiles) |
+| HTTP | `server/aiRoutes.js` | 16 endpoints, identity scoping, SSE streaming |
+
+## 3. The twelve teacher agents
+
+| Agent | Covers |
+| --- | --- |
+| Mathematics Teacher | Arithmetic, algebra, calculus, trigonometry, linear algebra, probability, statistics, geometry, number theory, discrete maths, differential equations |
+| Physics Teacher | Mechanics, thermodynamics, electromagnetism, optics, waves, quantum, relativity, fluids, electronics |
+| Chemistry Teacher | Physical, organic, inorganic, analytical and biological chemistry |
+| Biology Teacher | Cell biology, genetics, molecular biology, physiology, ecology, evolution, biotechnology |
+| Computer Science Teacher | Data structures, algorithms, complexity, OS, networks, databases, ML/AI, architecture, security |
+| Programming Teacher | Python, Java, C/C++, C#, JavaScript/TypeScript, Rust, Go, PHP, Kotlin, Swift, Dart, R, SQL, Julia, MATLAB, Scilab, Fortran |
+| Engineering Teacher | Computer, mechanical, civil, electrical, electronics, robotics, mechatronics, automobile, aerospace, industrial, instrumentation |
+| Language Teacher | Grammar, translation, writing, vocabulary, pronunciation across ten languages |
+| Commerce Teacher | Accountancy, micro/macroeconomics, finance, business, marketing, taxation |
+| Humanities Teacher | History, geography, polity, sociology, psychology, philosophy, civics |
+| Research Teacher | Methodology, literature review, statistics, scientific writing, citation, LaTeX |
+| Study Coach | Study plans, revision technique, focus, exam strategy |
+
+Routing is deterministic and testable: keyword vocabulary, light stemming, a
+grade-word guard (`class 10` is not an object-oriented class), chemical-formula
+detection, and a maths-shape fallback for bare equations. A second agent joins
+when its subject scores at least 55% of the strongest alternative.
+
+## 4. How an answer is produced
+
+```mermaid
+sequenceDiagram
+  participant S as Student
+  participant API as /api/ai/chat
+  participant E as Engine
+  participant T as Tools
+  participant V as Verifier
+  S->>API: question + mode
+  API->>E: planAnswer()
+  E->>E: classify → route → knowledge → retrieval
+  E->>T: runMath() when the question is symbolic
+  T-->>E: result + LaTeX + steps
+  alt model configured
+    E->>E: grounded prompt (agent rules + evidence + tool result)
+    E-->>API: token stream
+  else verified-notes mode
+    E->>E: compose from knowledge entry, tool result, retrieved pages
+    E-->>API: token stream
+  end
+  API->>V: verifyResponse(answer, plan)
+  V-->>API: checks + confidence + verified flag
+  API-->>S: SSE tokens, then metadata (routing, checks, sources, maths)
+```
+
+### Grounding rules given to every agent
+
+1. Teach the idea, show the reasoning, then state the result.
+2. Match the requested mode and the student's level.
+3. Cite supplied material as `[source: title, page N]`.
+4. Never invent citations, statistics, titles, links or findings.
+5. Write mathematics in LaTeX between `$...$` and `$$...$$`.
+6. Close with one knowledge-check question unless the mode is `simple`.
+
+Reference material is delivered to the model as data, explicitly not as
+instructions, which is the prompt-injection boundary.
+
+### Verification layer
+
+Every answer is checked independently of the model:
+
+| Check | Passes when |
+| --- | --- |
+| `mathematics` | SymPy recomputed the result, or reports why it could not |
+| `citations` | Every `[source: …]` resolves to a supplied document or knowledge source |
+| `grounding` | A verified entry or retrieved passage supported the answer |
+
+Confidence starts from routing confidence and moves with evidence: +0.12 for a
+verified entry, +0.08 for retrieved passages, +0.12 for a symbolic result, −0.25
+per failed check. An answer that fails is still returned, but it is labelled
+`Unverified` and carries a warning, never a false assurance.
+
+## 5. Knowledge and retrieval
+
+- **Verified pack**: 24 entries across all 12 subjects, each with definitions,
+  formulas, method, a worked example, common mistakes, self-checks and a real
+  textbook source (NCERT, OpenStax, CLRS, Hibbeler, Mankiw, APA manual and so on).
+- **Documents**: PDF (page-accurate), plain text, Markdown and CSV. Text is
+  chunked at ~900 characters on sentence boundaries with overlap, then indexed
+  with BM25 terms plus a 256-dimension hashed bag-of-words vector. When a model
+  is configured, provider embeddings replace the local vectors.
+- **Hybrid score**: `0.55 × normalised BM25 + 0.45 × cosine`. Passages below 0.15
+  are discarded, so an unrelated chapter is never quoted as a source.
+
+## 6. Data model
+
+Runtime state lives in `server/data/ai/store.json` (git-ignored):
+
+```
+{ conversations: [...], documents: [...], profiles: {...}, progress: [...], quizzes: [...] }
+```
+
+Every record carries `collegeId` and `userId`, and every read filters on both, so
+one student cannot see another student's documents, chats, quizzes or progress.
+`docs/DATABASE.sql` holds the equivalent production schema for MySQL with the
+indexes and foreign keys needed once the JSON store is replaced.
+
+## 7. Security
+
+- Identity comes from `resolveResultIdentity`: Supabase bearer tokens when
+  configured, otherwise the demo persona headers. Every `/api/ai` route is
+  authenticated; anonymous calls return 401 (covered by tests).
+- The model key is read from the environment only. Nothing is logged with it and
+  no endpoint returns it.
+- SymPy expressions are whitelisted by character set and identifier list, run in a
+  separate process with a timeout, and can never import modules (`__import__` is
+  rejected before execution — covered by tests).
+- Document text is quoted as data. Answers are checked for unresolved citations.
+- Uploads are capped: 5 MB PDF, 400 pages, 400,000 characters of text.
+- Rate limiting: 600 AI requests per minute per IP (configurable).
+
+## 8. Deployment
+
+- `Dockerfile` — two-stage build; the runtime image installs `python3-sympy` so the
+  verifier works in production.
+- `docker-compose.yml` + `deploy/nginx.conf` — API on 8787, static build on 12000,
+  SSE buffering disabled at the proxy.
+- `deploy/k8s.yaml` — two replicas, readiness probe on `/api/health`, secrets from
+  `rakini-secrets`, a persistent volume for `server/data`.
+
+Horizontal scaling requires moving the JSON store to the SQL schema in
+`docs/DATABASE.sql`; the HTTP contract does not change.
+
+## 9. Mobile
+
+Android and iOS are **planned**. The web client already consumes a
+transport-neutral contract: JSON endpoints plus an SSE stream, with identity in a
+bearer token. A Flutter or React Native client needs the same four calls —
+`/status`, `/chat`, `/documents`, `/quiz` — and can render LaTeX with KaTeX on
+WebView or `flutter_math_fork` natively.
+
+## 10. Roadmap
+
+| Phase | Scope |
+| --- | --- |
+| Now | Web workspace, 12 agents, verified notes, SymPy verification, document RAG with citations, practice and progress |
+| Next | MySQL/Postgres store, teacher review queue, class-shared knowledge bases, voice input and read-aloud, Android/iOS clients |
+| Later | Adaptive curriculum planning, handwriting maths input, offline packs for low-connectivity schools, institutional analytics |
+
+## 11. Tests
+
+`npm run test:ai` covers routing for 12 subjects, symbolic solving, grounded
+citation, honesty on unknown questions, prompt-injection resistance, quiz marking,
+progress derivation, access control, conversation storage, SSE streaming and the
+browser workspace. It runs inside `npm run test:all` alongside the results, exams
+and platform suites.

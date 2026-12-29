@@ -4,7 +4,8 @@ A responsive React and Vite front-end prototype for the Rakini Smart Education
 ecosystem. The workspace switcher includes an Admin Web dashboard, a Teacher
 App with teaching workflows, and a Student App with learning workflows. It also
 includes student records, attendance, timetable, admissions, courses,
-examinations, fees, analytics, and AI feature previews.
+examinations, fees, analytics, and an AI teacher that becomes the right subject
+specialist for each question.
 The Admin Panel lists Admissions before Students and Staff. Student records can
 be filtered by class, and completing an admission adds the applicant and their
 guardian contact details to the corresponding class in the student directory.
@@ -415,6 +416,48 @@ regression suite: `npm run test:results` (needs the dev server and Chromium).
 `npm run test:all` runs the result, examination and Code Lab suites in sequence,
 each against a freshly started API with an empty store.
 
+## AI Teacher
+
+`AI Tutor` in the sidebar opens Rakini AI: one assistant that routes each question
+to one of twelve specialist teacher agents and answers in the mode you choose
+(simple, step-by-step, exam, research, and six more).
+
+What the module actually does:
+
+- **Routing** — subject, topic, level, intent and language are detected from the
+  question itself. A second teacher joins when a question genuinely spans two
+  subjects.
+- **Verified answers** — 24 curated teaching entries across all twelve subjects
+  (definitions, formulas, method, worked example, common mistakes, self-checks,
+  named textbook sources) answer questions with no model configured at all.
+- **Checked mathematics** — equations, derivatives and integrals are computed by
+  SymPy in a sandboxed process and shown alongside the explanation.
+- **Your own documents** — upload a PDF or paste notes; answers quote them with
+  `[source: title, page N]` citations and never quote an unrelated chapter.
+- **Honest gaps** — when nothing verifies an answer, the reply says so instead of
+  inventing a citation, and the answer is labelled `Unverified`.
+- **Practice** — 22 curated multiple-choice items mark themselves, update
+  per-topic accuracy, and feed weak topics back into later explanations.
+- **Optional model** — set `AI_PROVIDER` and `AI_API_KEY` to write answers with a
+  language model over the same evidence, checks and citations. Any
+  OpenAI-compatible endpoint works, including a local Ollama.
+
+```bash
+pip install sympy        # symbolic verifier (already in the Docker image)
+npm run dev              # http://localhost:12000/?app=student → AI Tutor
+npm run test:ai          # routing, maths, citations, quizzes, access control, UI
+```
+
+API: `GET /api/ai/status`, `POST /api/ai/chat` (SSE stream or `stream: false`),
+`POST /api/ai/classify`, `/api/ai/documents`, `/api/ai/quiz`, `/api/ai/progress`.
+Full reference in `docs/AI-API.md`; design and roadmap in
+`docs/AI-ARCHITECTURE.md`; configuration in `docs/AI-SETUP.md`; production schema in
+`docs/DATABASE.sql`. Containers: `docker compose up --build`; Kubernetes manifests
+in `deploy/k8s.yaml`.
+
+Without a model key, answers are limited to the curated entries and the documents
+you upload. That limit is stated in the interface and in every offline answer.
+
 ## Prototype scope
 
 This is a frontend MVP using sample institution, teacher, and student data.
@@ -423,9 +466,9 @@ timetables update the in-memory demo workspace; they are not persisted after a
 reload.
 Teacher profiles and class assignments are also held in memory and are not
 server-synced; a production deployment needs a backend with role-based
-authorization for these records. The AI insights
-are illustrative, and payment processing and the Java/MySQL backend are not
-connected in this prototype. Supabase authentication and class-session APIs are
+authorization for these records. The AI teacher answers from verified notes, symbolic mathematics and uploaded
+documents; full-subject breadth needs a configured language model. Payment
+processing and the Java/MySQL backend are not connected in this prototype. Supabase authentication and class-session APIs are
 used only when their environment settings are provided.
 Student notebooks are initialized from the sample subject list and save locally
 in the browser, so they remain usable offline on that device. Cross-device

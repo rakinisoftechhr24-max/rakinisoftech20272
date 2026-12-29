@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { debugPython, languageCatalog, runCode } from "./codeRunner.js";
 import { registerResultRoutes } from "./resultRoutes.js";
 import { registerExamOfficeRoutes } from "./examOfficeRoutes.js";
+import { registerAiRoutes } from "./aiRoutes.js";
 import {
   createWorkspaceProject,
   deleteWorkspaceProject,
@@ -1102,6 +1103,8 @@ function projectRoute(handler) {
 
 registerResultRoutes(app, { resolveIdentity: resolveResultIdentity, rateLimit: resultRateLimit });
 registerExamOfficeRoutes(app, { resolveIdentity: resolveResultIdentity, rateLimit: resultRateLimit });
+
+registerAiRoutes(app, { resolveIdentity: resolveResultIdentity, rateLimit: resultRateLimit });
 
 app.get("/api/code/projects", projectRoute((identity) => listProjects(identity)));
 

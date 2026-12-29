@@ -34,7 +34,16 @@ const pdfText = (file) => {
   try {
     return execFileSync("/usr/bin/pdftotext", [file, "-"], { encoding: "utf8" });
   } catch {
-    return "";
+    // pdftotext is not installed everywhere; pypdf reads the same files.
+    try {
+      return execFileSync("python3", ["-c", [
+        "import sys",
+        "from pypdf import PdfReader",
+        "print('\\f'.join((page.extract_text() or '') for page in PdfReader(sys.argv[1]).pages))",
+      ].join("\n"), file], { encoding: "utf8" });
+    } catch {
+      return "";
+    }
   }
 };
 

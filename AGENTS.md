@@ -38,6 +38,28 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
   (`server/data/code-workspace.json`): CRUD, share-as-assignment, submit for
   review, review inbox.
 - `src/WorkspaceProjects.jsx` — the **My projects** tab for both roles.
+- `server/aiRoutes.js` — every `/api/ai/*` route (chat with SSE, documents, quiz,
+  progress, profile). Mounted in `server/index.js` right after the exam-office
+  routes and gated by the same identity resolver, so anonymous calls are 401.
+- `server/ai/engine.js` — the teaching engine: plan → route → ground → answer →
+  verify. `streamAnswer` is the single source of truth; `answerOnce` just collects
+  it, so the streaming and JSON paths can never drift.
+- `server/ai/classifier.js` — subject/topic/intent/level detection. Keyword
+  vocabulary lives in `server/ai/taxonomy.js`; adding a subject means adding it
+  there plus an agent in `server/ai/agents.js`.
+- `server/ai/knowledge.js` — curated, source-named teaching entries. Every entry
+  must name a real textbook; nothing generated goes in this file.
+- `server/ai/rag.js` — chunking, hashed embeddings, BM25 hybrid search and page
+  citations. `server/ai/pdf.js` extracts PDF text page by page.
+- `server/ai/tools/math.js` — SymPy bridge. Expressions are whitelisted by
+  character set and identifier, then run in a separate `python3` process with a
+  timeout; keep it that way rather than evaluating maths in Node.
+- `server/ai/verify.js` — independent checks (maths, citations, grounding) and the
+  confidence score. Answers that fail are labelled unverified, never silently
+  passed.
+- `src/AITutor.jsx` — the AI Teacher workspace (agent rail, streaming thread with
+  KaTeX, insight/documents/practice panels). `src/aiClient.js` holds the fetch and
+  SSE plumbing; `src/aiTutor.css` is scoped to `.ai-*` classes.
 - `src/projectReport.js` — jsPDF project report (details, numbered source, run
   output or error report, page footer) with download and print entry points.
 - `scripts/e2e-platform.mjs` — Playwright regression for projects, reviews,
@@ -145,3 +167,18 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
   the printed statement and the ledger identical after a correction.
 - Class ids are slugs of the class name (`Grade 10 · A` → `grade-10-a`) on both
   the client (`classIdOf`) and the server (`slug`). Keep them in sync.
+- The AI store is `server/data/ai/store.json`, cached in memory by
+  `server/ai/store.js`. Deleting the file while the API runs does not clear the
+  cache; restart the API (or the suite) after clearing it.
+- `npm run test:ai` must run against a clean AI store: `rm -rf server/data/ai`
+  first. It also needs the web server on :12000 and Chromium for the UI checks.
+- With `AI_PROVIDER=none` the engine answers from `server/ai/knowledge.js`, SymPy
+  and retrieved documents. Do not add code paths that assume a model is present:
+  `llmConfigured()` gates them, and the offline answer must stay honest about its
+  limits.
+- Retrieval drops passages below 0.15 relevance. Lowering that floor makes
+  unrelated chapters get quoted as sources, which the citation check and the
+  "unrelated question" test will catch.
+- Maths extraction strips leading phrases ("what is the derivative of …") before
+  matching. If you add a verb, add it to `LEADING_PHRASES` in
+  `server/ai/tools/math.js`, otherwise the verb ends up inside the expression.

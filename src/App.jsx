@@ -46,6 +46,7 @@ const CodeLab = lazy(() => import("./CodeLab.jsx"));
 const Results = lazy(() => import("./Results.jsx"));
 const ExamManagement = lazy(() => import("./ExamManagement.jsx"));
 const StudentExams = lazy(() => import("./StudentExams.jsx"));
+const AITutor = lazy(() => import("./AITutor.jsx"));
 
 const navigation = [
   { label: "Workspace", items: [{ name: "Overview", icon: LayoutDashboard }] },
@@ -143,7 +144,7 @@ const rolePageInfo = {
   },
   Student: {
     "My Courses": { description: "Your current courses and learning progress.", stats: [["Enrolled courses", "6"], ["Lessons complete", "24"], ["Overall progress", "78%"]], features: ["Mathematics · Grade 10", "Foundations of Biology · Grade 10", "English Literature · Grade 10"], activity: ["Algebra · 8 of 10 lessons complete", "Cell Biology · 5 of 8 lessons complete", "Poetry & Prose · 6 of 8 lessons complete"] },
-    "AI Tutor": { description: "A guided study companion for questions about your lessons.", stats: [["Study prompts", "—"], ["Learning sources", "—"], ["Availability", "Preview"]], features: ["Ask questions about approved course materials", "Get hints that support your own learning", "Check important answers with your teacher"], activity: ["AI responses are not enabled in this demo", "Use your course notes as a study guide", "Ask a teacher if you need extra support"] },
+    "AI Tutor": { description: "Twelve specialist teachers, one conversation, every answer checked.", stats: [["Teacher agents", "12"], ["Verified notes", "24"], ["Maths verifier", "SymPy"]], features: ["Ask any subject in plain language", "See the working, the sources and the checks", "Practise with marked questions"], activity: ["Ask a question and the right teacher answers", "Upload a chapter to get page-cited answers", "Practise sets mark themselves and track weak topics"] },
     "Digital Books": { description: "Your digital reading list and course resources.", stats: [["Books available", "12"], ["Recently opened", "3"], ["Saved notes", "8"]], features: ["Browse assigned course books", "Return to recently opened resources", "Keep notes alongside your reading"], activity: ["Mathematics · Algebra Foundations", "Biology · Living Systems", "English · Stories and Poems"] },
     "Smart Classroom": { description: "Join your classes and find the resources shared by teachers.", stats: [["Classes today", "3"], ["Next class", "09:00"], ["Shared resources", "12"]], features: ["See your class schedule", "Open teacher-shared resources", "Keep classroom learning in one place"], activity: ["Mathematics · Room 204 · 09:00", "Biology · Lab 02 · 10:00", "English Literature · Room 108 · 11:15"] },
     Assignments: { description: "Keep track of work to complete and submit.", stats: [["Due soon", "2"], ["Submitted", "8"], ["Reviewed", "6"]], features: ["Check assignment instructions", "Keep an eye on due dates", "Review teacher feedback"], activity: ["Algebra practice · Due tomorrow", "Reading response · Due Friday", "Science journal · Submitted"] },
@@ -245,12 +246,12 @@ const moduleInfo = {
     activity: ["Mathematics · 18 June · Grade 10", "Science · 20 June · Grade 9", "English · 23 June · Grade 8"],
   },
   "AI Tutor": {
-    title: "AI learning assistant",
-    description: "A guided learning space designed to support students and teachers.",
+    title: "AI Teacher",
+    description: "One AI teacher that becomes the right subject specialist for every question.",
     icon: Sparkles,
-    stats: [["Learning prompts", "—"], ["Knowledge sources", "—"], ["Availability", "Preview"]],
-    features: ["Institution-approved learning resources", "Guided explanations for students", "Teacher review and oversight"],
-    activity: ["Connect an approved knowledge source to get started", "Set age-appropriate learning guidance", "AI responses are not enabled in this demo"],
+    stats: [["Teacher agents", "12"], ["Subjects", "12"], ["Practice items", "22"]],
+    features: ["Subject routing across 12 specialist teachers", "Answers checked by tools and cited sources", "Practice sets, progress and weak-topic tracking"],
+    activity: ["Mathematics · step-by-step derivation verified by SymPy", "Physics · Ohm's law with units checked", "Biology · photosynthesis explained at Class 10 level"],
   },
   Fees: {
     title: "Fees & finance",
@@ -1898,6 +1899,16 @@ export default function App() {
                 classOptions={classOptions}
                 timetableEntries={timetableEntries}
                 courses={courses}
+                onToast={setToast}
+              />
+            </Suspense>
+          ) : activePage === "AI Tutor" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading the AI teachers…</div>}>
+              <AITutor
+                role={activeRole}
+                teacher={currentTeacher}
+                student={currentStudent}
+                auth={auth}
                 onToast={setToast}
               />
             </Suspense>
