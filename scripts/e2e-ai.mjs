@@ -209,6 +209,18 @@ async function uiSuite() {
     await page.locator(".ai-score").waitFor({ timeout: 10000 });
     check("practice set marks itself", /\/\s*\d+/.test(await page.locator(".ai-score").innerText()));
 
+    const teacher = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+    await teacher.goto(`${WEB}/?app=teacher`, { waitUntil: "networkidle" });
+    await teacher.locator(".sidebar button", { hasText: "AI Teacher" }).first().click();
+    await teacher.locator(".ai-header h1").waitFor({ timeout: 15000 });
+    check("teacher workspace opens from its own nav entry", (await teacher.locator(".ai-header h1").innerText()) === "AI Teacher");
+    await teacher.locator(".ai-composer textarea").fill("Explain the difference between mitosis and meiosis");
+    await teacher.locator(".ai-send").click();
+    await teacher.locator(".ai-message-assistant .ai-rich").first().waitFor({ timeout: 20000 });
+    await teacher.waitForTimeout(2000);
+    check("teacher answers a biology question", /cell division|mitosis/i.test(await teacher.locator(".ai-message-assistant .ai-rich").last().innerText()));
+    await teacher.close();
+
     check("no console or page errors", problems.length === 0, problems.slice(0, 2).join(" | "));
   } finally {
     await browser.close();

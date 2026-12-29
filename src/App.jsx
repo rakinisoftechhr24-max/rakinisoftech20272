@@ -136,7 +136,7 @@ const rolePageInfo = {
     "My Classes": { description: "Your classes, learners, and today's teaching schedule.", stats: [["Classes today", "4"], ["Students", "126"], ["Next class", "09:00"]], features: ["Grade 10 · Section A", "Grade 9 · Section B", "Grade 8 · Section C"], activity: ["Mathematics · Room 204 · 09:00", "Biology · Lab 02 · 10:00", "English Literature · Room 108 · 11:15"] },
     Attendance: { description: "Take attendance and follow up on absences in your classes.", stats: [["Classes to mark", "2"], ["Marked today", "2"], ["Class average", "94%"]], features: ["Grade 10A · Attendance complete", "Grade 9B · Attendance complete", "Grade 8C · Register needs review"], activity: ["2 registers are waiting for attendance", "Last updated · 10:12 AM", "Attendance summary · This week"] },
     "Lesson Planner": { description: "Prepare lessons and keep classroom plans in one place.", stats: [["Lessons this week", "18"], ["Plans ready", "15"], ["Drafts", "3"]], features: ["Create a lesson outline", "Attach course resources", "Review upcoming lessons"], activity: ["Algebra · Grade 10 · Tomorrow", "Cell Biology · Grade 9 · Wednesday", "Writing Workshop · Grade 8 · Thursday"] },
-    "AI Teacher": { description: "A teaching assistant for planning and preparing learning materials.", stats: [["Lesson drafts", "—"], ["Resources", "—"], ["Availability", "Preview"]], features: ["Draft lesson outlines for teacher review", "Create practice-question ideas", "Use institution-approved resources"], activity: ["AI actions are not enabled in this demo", "Review all materials before sharing", "Connect approved learning sources to get started"] },
+    "AI Teacher": { description: "The same twelve specialist teachers, from the teaching side of the desk.", stats: [["Teacher agents", "12"], ["Practice items", "22"], ["Maths verifier", "SymPy"]], features: ["Prepare explanations and worked examples for a class", "Generate practice sets and mark them", "Check the sources behind any answer"], activity: ["Ask for a Class 10 explanation of any topic", "Build a practice set and review the marking", "Upload the chapter so answers cite its pages"] },
     Assignments: { description: "Create class assignments and review submitted work.", stats: [["Open assignments", "8"], ["To review", "18"], ["Reviewed this week", "42"]], features: ["Create and share an assignment", "Review learner submissions", "Track due dates and completion"], activity: ["Algebra practice · 12 submissions", "Reading response · 6 submissions", "Science journal · Due Friday"] },
     "Question Papers": { description: "Organize question papers and assessment resources.", stats: [["Draft papers", "3"], ["Ready to review", "2"], ["Published", "6"]], features: ["Build a question paper", "Review question sets", "Organize by class and subject"], activity: ["Mathematics · Grade 10 · Draft", "Biology · Grade 9 · Awaiting review", "English · Grade 8 · Published"] },
     "Smart Classroom": { description: "Bring lesson materials and classroom sessions together.", stats: [["Sessions today", "4"], ["Resources shared", "12"], ["Classes connected", "3"]], features: ["Share resources with a class", "Start a classroom session", "Keep lesson materials together"], activity: ["Mathematics · Grade 10A · 09:00", "Biology · Grade 9B · 10:00", "English · Grade 8C · 11:15"] },
@@ -1005,7 +1005,7 @@ function TeacherDashboard({ date, teacher, students, onNavigate }) {
           <button className="portal-task" onClick={() => onNavigate("Lesson Planner")}><span className="portal-task-icon task-orange"><CalendarDays size={16} /></span><span><strong>Prepare next lesson</strong><small>Algebra · Grade 10 · Tomorrow</small></span><ChevronRight size={15} /></button>
         </section>
       </div>
-      <button className="portal-ai-banner" onClick={() => onNavigate("AI Teacher")}><span className="portal-ai-icon"><Sparkles size={18} /></span><span><strong>Meet your AI Teacher assistant</strong><small>Explore lesson planning and classroom ideas. AI features are a preview in this demo.</small></span><ArrowRight size={17} /></button>
+      <button className="portal-ai-banner" onClick={() => onNavigate("AI Teacher")}><span className="portal-ai-icon"><Sparkles size={18} /></span><span><strong>Meet your AI teaching team</strong><small>Twelve specialist teachers for explanations, worked examples and marked practice.</small></span><ArrowRight size={17} /></button>
     </div>
   );
 }
@@ -1902,7 +1902,7 @@ export default function App() {
                 onToast={setToast}
               />
             </Suspense>
-          ) : activePage === "AI Tutor" ? (
+          ) : activePage === "AI Tutor" || activePage === "AI Teacher" ? (
             <Suspense fallback={<div className="cl-page-loading">Loading the AI teachers…</div>}>
               <AITutor
                 role={activeRole}
