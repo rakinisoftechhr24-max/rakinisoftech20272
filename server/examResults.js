@@ -18,6 +18,14 @@ const EMPTY_STORE = {
   analysis: [],
   corrections: [],
   audit: [],
+  holidays: [],
+  forms: [],
+  applications: [],
+  hallTickets: [],
+  notifications: [],
+  timetables: [],
+  counters: [],
+  templates: [],
 };
 
 const STAGES = [
@@ -1254,5 +1262,51 @@ export async function getOverview(identity) {
       const summary = examSummary(exam);
       return summary.daysLeft !== null && summary.daysLeft < 0 && exam.status !== "published";
     }).length,
+  };
+}
+
+// Integration surface for the examination office module. It shares this store
+// instead of keeping a second copy of classes, exams, and students.
+export async function storeHandle() {
+  await ensureStore();
+  return store;
+}
+
+export function persistStore() {
+  return persist();
+}
+
+export function recordAudit(collegeId, identity, action, detail, examId = null) {
+  audit(collegeId, identity, action, detail, examId);
+}
+
+export function classSlug(name) {
+  return slug(name);
+}
+
+export function examFor(identity, examId) {
+  return examRecord(identity, examId);
+}
+
+export function classFor(collegeId, classId) {
+  return classRecord(collegeId, classId);
+}
+
+export function canRead(identity, exam) {
+  return canReadExam(identity, exam);
+}
+
+export function subjectSummary(subject) {
+  return {
+    id: subject.id,
+    name: subject.name,
+    code: subject.code || "",
+    teacherId: subject.teacherId || "",
+    teacherName: subject.teacherName || "",
+    hasPractical: Boolean(subject.hasPractical),
+    theoryInternalMax: subject.theoryInternalMax,
+    theoryExternalMax: subject.theoryExternalMax,
+    practicalInternalMax: subject.practicalInternalMax,
+    practicalExternalMax: subject.practicalExternalMax,
   };
 }

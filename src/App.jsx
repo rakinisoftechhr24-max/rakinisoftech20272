@@ -44,6 +44,8 @@ import { liveKitRequest } from "./livekitApi.js";
 
 const CodeLab = lazy(() => import("./CodeLab.jsx"));
 const Results = lazy(() => import("./Results.jsx"));
+const ExamManagement = lazy(() => import("./ExamManagement.jsx"));
+const StudentExams = lazy(() => import("./StudentExams.jsx"));
 
 const navigation = [
   { label: "Workspace", items: [{ name: "Overview", icon: LayoutDashboard }] },
@@ -1863,7 +1865,28 @@ export default function App() {
         </header>
 
         <div className="content-area">
-          {activePage === "Results" ? (
+          {activePage === "Examinations" && activeRole === "Admin" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading the examination office…</div>}>
+              <ExamManagement
+                role={activeRole}
+                auth={auth}
+                teacher={currentTeacher}
+                student={currentStudent}
+                classOptions={classOptions}
+                onToast={setToast}
+              />
+            </Suspense>
+          ) : activePage === "Exams" && activeRole === "Student" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading your examinations…</div>}>
+              <StudentExams
+                role={activeRole}
+                auth={auth}
+                teacher={currentTeacher}
+                student={currentStudent}
+                onToast={setToast}
+              />
+            </Suspense>
+          ) : activePage === "Results" ? (
             <Suspense fallback={<div className="cl-page-loading">Loading the results workspace…</div>}>
               <Results
                 role={activeRole}

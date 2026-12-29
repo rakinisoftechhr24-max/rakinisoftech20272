@@ -1219,7 +1219,9 @@ function ClassesPanel({ api, registry, teachers, config, onReload, onToast, time
                       </td>
                       <td><input type="number" min="0" value={subject.theoryInternalMax} onChange={(event) => updateSubject(index, { theoryInternalMax: Number(event.target.value) })} /></td>
                       <td><input type="number" min="0" value={subject.theoryExternalMax} onChange={(event) => updateSubject(index, { theoryExternalMax: Number(event.target.value) })} /></td>
-                      <td><input type="checkbox" checked={subject.hasPractical} onChange={(event) => updateSubject(index, { hasPractical: event.target.checked })} /></td>
+                      <td><input type="checkbox" checked={subject.hasPractical} onChange={(event) => updateSubject(index, event.target.checked
+                        ? { hasPractical: true, practicalInternalMax: subject.practicalInternalMax || 15, practicalExternalMax: subject.practicalExternalMax || 35 }
+                        : { hasPractical: false })} /></td>
                       <td><input type="number" min="0" disabled={!subject.hasPractical} value={subject.practicalInternalMax} onChange={(event) => updateSubject(index, { practicalInternalMax: Number(event.target.value) })} /></td>
                       <td><input type="number" min="0" disabled={!subject.hasPractical} value={subject.practicalExternalMax} onChange={(event) => updateSubject(index, { practicalExternalMax: Number(event.target.value) })} /></td>
                       <td>

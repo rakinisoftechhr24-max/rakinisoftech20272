@@ -73,6 +73,30 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
   Wrapping it in another object silently fails with "No marks were sent."
 - `scripts/e2e-results.mjs` — Playwright regression for the whole result flow,
   including template overlay and role scoping (`npm run test:results`).
+- `server/examOffice.js` — examination office domain logic on the **same**
+  store as `examResults.js` (it calls `storeHandle()` and reuses `createExam`,
+  `getConfig`, and `ResultError`). Collections: `holidays`, `forms`,
+  `applications`, `halTickets`, `notifications`, `timetables`, `counters`,
+  `templates`. Class names are not stored on students, so resolve them with
+  `classNameOf()`; student records only carry `classId`.
+- `server/examOfficeRoutes.js` — `/api/exams/*` routes (overview, holidays,
+  forms, applications, fees, hall tickets, hall-ticket template, timetables,
+  backlogs, student views). Wired in `server/index.js` with the same identity
+  resolver and rate limiter as the results routes.
+- `src/ExamManagement.jsx` — admin examination office: overview, forms,
+  applications, fees, backlogs, holidays. Delegates hall tickets to
+  `ExamHallTickets.jsx` and scheduling to `ExamTimetable.jsx`.
+- `src/StudentExams.jsx` — student application flow (fee payment, lock,
+  notifications) and the student's own hall tickets.
+- `src/hallTicketPdf.js` — jsPDF default hall ticket plus the pdf-lib template
+  overlay (`createTemplateHallTicketsPdf`). `hallTicketRows()` flattens a ticket
+  into one row per theory/practical/backlog paper and is shared by both.
+- `ResultTemplateDesigner.jsx` is generic: pass `template`, `fieldGroups`,
+  `fieldLabels`, `sample`, `saveTemplate`, and `buildPdf` to reuse the click-to-
+  place canvas for another PDF (hall tickets do exactly that).
+- `scripts/e2e-exams.mjs` — Playwright regression for the examination office,
+  including practical/theory gap validation, holiday exclusion, class-wise hall
+  ticket numbering, and backlog detection (`npm run test:exams`).
 
 ## Gotchas
 

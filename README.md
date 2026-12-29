@@ -310,6 +310,49 @@ Result data lives in `server/data/exam-results.json`, which is git ignored. To
 start from a clean examination office, stop the API, delete that file, and
 start it again.
 
+## Examination office
+
+The **Examinations** page in the Admin Web runs the examination office and the
+student **Exams** page is where a student applies. A "course" here always means
+a class.
+
+1. **Class subjects.** Subject Management (Results → Classes & subjects) is the
+   single source of subjects. Each subject carries theory maxima and, when it
+   has a practical, practical maxima. Examination forms refuse to save a class
+   that has no subjects.
+2. **Examination forms.** An administrator creates one form per examination
+   with the academic year, theory/practical type, fee, application window, and
+   the classes it applies to. Creating a form also creates the examination in
+   the results store (one examination per class), so marks entry keeps working
+   unchanged.
+3. **Student applications.** A student only sees forms for their own class, plus
+   a notification. The form lists the theory and practical subjects, collects
+   the fee (UPI, card, net banking, or counter), and locks after submission.
+   The examination office can reopen it once with a reason.
+4. **Verification and fees.** Applications are approved or rejected. Only
+   approved, paid applications receive a hall ticket. The Fees tab totals what
+   was collected per form and lists every payment with its gateway reference.
+5. **Timetables.** Generating a class timetable schedules every practical
+   subject first, skips Sundays and configured holidays, then starts theory
+   after a 10-day minimum (15 days preferred) gap. Validation blocks publication
+   when a rule fails; the published timetable feeds hall tickets.
+6. **Hall tickets.** Generated automatically ten days after the application
+   deadline, or on demand. Numbers are class-wise and sequential
+   (`HT-GRADE10A-001`). A ticket carries only the student's eligible subjects
+   and lists backlog papers separately. Upload the examination office PDF in the
+   Hall tickets tab to print on their format instead of the built-in layout.
+7. **Backlogs.** When an earlier examination of the same class has a published
+   failing subject, the next examination shows it as a backlog. Backlog papers
+   are scheduled separately and appear on the hall ticket under their own
+   heading.
+
+Run the regression with the dev servers up and a clean store:
+
+```bash
+rm -f server/data/exam-results.json
+npm run test:exams
+```
+
 ## Live audio/video classroom
 
 The LiveKit integration uses authenticated Supabase accounts, a server-issued

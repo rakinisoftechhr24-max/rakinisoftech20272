@@ -33,8 +33,8 @@ const SAMPLE_RESULT = {
   ],
 };
 
-function markerLabel(key) {
-  return (TEMPLATE_FIELD_LABELS[key] || key)
+function markerLabel(key, labels) {
+  return (labels[key] || key)
     .replace(/^Table · /, "")
     .replace(/ column$/, "");
 }
@@ -56,8 +56,25 @@ function readFileAsDataUrl(file) {
   });
 }
 
-export default function ResultTemplateDesigner({ api, config, onSaved, onToast }) {
-  const template = config?.template || null;
+export default function ResultTemplateDesigner({
+  api,
+  config,
+  onSaved,
+  onToast,
+  template: templateProp,
+  fieldGroups = TEMPLATE_FIELD_GROUPS,
+  fieldLabels = TEMPLATE_FIELD_LABELS,
+  sample = SAMPLE_RESULT,
+  saveTemplate: saveTemplateProp,
+  buildPdf = createTemplateResultsPdf,
+  heading = "Official result template",
+  description = "Upload the PDF provided by the examination office, then click on the page to place each value.",
+  emptyTitle = "No template uploaded",
+  emptyText = "Results currently use the built-in official statement layout. Upload the examination office PDF to match their format.",
+  templateName = "result template",
+}) {
+  const template = templateProp ?? config?.template ?? null;
+  const saveTemplate = saveTemplateProp || ((body) => api.saveTemplate(body));
   const [fields, setFields] = useState(template?.fields || []);
   const [rowHeight, setRowHeight] = useState(template?.rowHeight || 18);
   const [fileName, setFileName] = useState(template?.fileName || "");
@@ -117,7 +134,7 @@ export default function ResultTemplateDesigner({ api, config, onSaved, onToast }
       ...current.filter((field) => field.key !== activeKey),
       {
         key: activeKey,
-        label: TEMPLATE_FIELD_LABELS[activeKey] || activeKey,
+        label: fieldLabels[activeKey] || activeKey,
         x: Math.round(x),
         y: Math.round(y),
         size,
@@ -131,7 +148,7 @@ export default function ResultTemplateDesigner({ api, config, onSaved, onToast }
 
   const save = async () => {
     if (!dataUrl) {
-      setError("Upload the official result template first.");
+      setError(`Upload the official ${templateName} first.`);
       return;
     }
     if (!fields.length) {
@@ -141,9 +158,9 @@ export default function ResultTemplateDesigner({ api, config, onSaved, onToast }
     setBusy("save");
     setError("");
     try {
-      await api.saveTemplate({ fileName, dataUrl, pageWidth: pageSize.width, pageHeight: pageSize.height, fields, rowHeight });
+      await saveTemplate({ fileName, dataUrl, pageWidth: pageSize.width, pageHeight: pageSize.height, fields, rowHeight });
       await onSaved?.();
-      onToast?.("Official result template saved. New result PDFs use it automatically.");
+      onToast?.(`Official ${templateName} saved. New PDFs use it automatically.`);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -154,11 +171,11 @@ export default function ResultTemplateDesigner({ api, config, onSaved, onToast }
   const removeTemplate = async () => {
     setBusy("remove");
     try {
-      await api.saveTemplate({});
+      await saveTemplate({});
       setDataUrl("");
       setFields([]);
       await onSaved?.();
-      onToast?.("Template removed. Results use the default layout.");
+      onToast?.(`Template removed. ${templateName === "result template" ? "Results" : "Hall tickets"} use the default layout.`);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -170,7 +187,7 @@ export default function ResultTemplateDesigner({ api, config, onSaved, onToast }
     setBusy("sample");
     setError("");
     try {
-      const bytes = await createTemplateResultsPdf([SAMPLE_RESULT], { dataUrl, fields, rowHeight });
+      const bytes = await buildPdf([sample], { dataUrl, fields, rowHeight });
       downloadBytes(bytes, "template-sample.pdf");
     } catch (requestError) {
       setError(requestError.message);
@@ -184,8 +201,8 @@ export default function ResultTemplateDesigner({ api, config, onSaved, onToast }
       <div className="rm-panel">
         <div className="rm-panel-head">
           <div>
-            <h3>Official result template</h3>
-            <span className="rm-muted">Upload the PDF provided by the examination office, then click on the page to place each value.</span>
+            <h3>{heading}</h3>
+            <span className="rm-muted">{description}</span>
           </div>
           {template && <span className="rm-status rm-status-published">Active</span>}
         </div>
@@ -233,15 +250,15 @@ export default function ResultTemplateDesigner({ api, config, onSaved, onToast }
                     top: `${(field.y / pageSize.height) * 100}%`,
                   }}
                 >
-                  {markerLabel(field.key)}
+                  {markerLabel(field.key, fieldLabels)}
                 </span>
               ))}
             </div>
           ) : (
             <div className="rm-canvas-empty">
               <FileDown size={26} />
-              <strong>No template uploaded</strong>
-              <p>Results currently use the built-in official statement layout. Upload the examination office PDF to match their format.</p>
+              <strong>{emptyTitle}</strong>
+              <p>{emptyText}</p>
             </div>
           )}
         </div>
@@ -263,9 +280,9 @@ export default function ResultTemplateDesigner({ api, config, onSaved, onToast }
           <label>
             <span>Field</span>
             <select value={activeKey} onChange={(event) => setActiveKey(event.target.value)}>
-              {TEMPLATE_FIELD_GROUPS.map((group) => (
+              {fieldGroups.map((group) => (
                 <optgroup key={group.label} label={group.label}>
-                  {group.keys.map((key) => <option key={key} value={key}>{TEMPLATE_FIELD_LABELS[key]}</option>)}
+                  {group.keys.map((key) => <option key={key} value={key}>{fieldLabels[key]}</option>)}
                 </optgroup>
               ))}
             </select>
@@ -289,7 +306,7 @@ export default function ResultTemplateDesigner({ api, config, onSaved, onToast }
             <tbody>
               {fields.map((field) => (
                 <tr key={field.key}>
-                  <td className="rm-strong">{TEMPLATE_FIELD_LABELS[field.key] || field.key}</td>
+                  <td className="rm-strong">{fieldLabels[field.key] || field.key}</td>
                   <td><input type="number" value={field.x} onChange={(event) => updateField(field.key, { x: Number(event.target.value) })} /></td>
                   <td><input type="number" value={field.y} onChange={(event) => updateField(field.key, { y: Number(event.target.value) })} /></td>
                   <td><input type="number" value={field.size} onChange={(event) => updateField(field.key, { size: Number(event.target.value) })} /></td>
