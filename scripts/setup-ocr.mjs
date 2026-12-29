@@ -1,16 +1,13 @@
-import { copyFile, mkdir, access, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, access, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const root = process.cwd();
 const target = path.join(root, "public/tesseract");
 const coreTarget = path.join(target, "core");
 
-const CORE_FILES = [
-  "tesseract-core-lstm.wasm",
-  "tesseract-core-lstm.wasm.js",
-  "tesseract-core-simd-lstm.wasm",
-  "tesseract-core-simd-lstm.wasm.js",
-];
+// tesseract.js picks a core variant at runtime (plain, SIMD or relaxed SIMD),
+// so copy every LSTM build instead of a fixed list.
+const CORE_PATTERN = /^tesseract-core-.*lstm\.wasm(\.js)?$/;
 
 async function exists(file) {
   try {
@@ -28,8 +25,11 @@ async function main() {
     path.join(root, "node_modules/tesseract.js/dist/worker.min.js"),
     path.join(target, "worker.min.js"),
   );
-  for (const file of CORE_FILES) {
-    await copyFile(path.join(root, "node_modules/tesseract.js-core", file), path.join(coreTarget, file));
+  const coreSource = path.join(root, "node_modules/tesseract.js-core");
+  const coreFiles = (await readdir(coreSource)).filter((file) => CORE_PATTERN.test(file));
+  if (!coreFiles.length) throw new Error("tesseract.js-core does not ship any LSTM builds.");
+  for (const file of coreFiles) {
+    await copyFile(path.join(coreSource, file), path.join(coreTarget, file));
   }
 
   const trainedData = path.join(target, "eng.traineddata.gz");

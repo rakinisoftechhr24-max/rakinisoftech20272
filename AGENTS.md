@@ -118,6 +118,16 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
 - Project endpoints take identity from a Supabase bearer token when Supabase is
   configured, otherwise from `x-rakini-*` demo headers. Do not treat the demo
   headers as authentication.
+- `npm run setup:ocr` must run once per checkout: `public/tesseract/` is
+  generated from `node_modules` and git-ignored. The script copies every LSTM
+  core build because tesseract.js picks plain, SIMD or relaxed SIMD at runtime;
+  copying only the plain/SIMD pair breaks recognition in Chromium.
+- The result store starts empty, which leaves teacher and student views with no
+  class scope, so `ResultManagement` syncs the register automatically on the
+  first admin visit when the server reports no students.
+- `npm run test:all` runs the three suites with a fresh API and empty
+  `server/data/` per suite; run the individual suites only after clearing the
+  store and restarting the API yourself.
 - `node --watch` keeps the previous module state on restart only when the file
   changes; deleting `server/data/code-projects.json` while the API runs leaves
   the in-memory store intact. Restart the API after clearing it. The same

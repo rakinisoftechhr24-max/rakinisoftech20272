@@ -355,12 +355,15 @@ a class.
    are scheduled separately and appear on the hall ticket under their own
    heading.
 
-Run the regression with the dev servers up and a clean store:
+Run the regression with the dev server up:
 
 ```bash
-rm -f server/data/exam-results.json
 npm run test:exams
 ```
+
+The suites assume first-run data, so `npm run test:all` clears
+`server/data/`, starts its own API for each suite, and reports the three
+results together.
 
 ## Live audio/video classroom
 
@@ -409,6 +412,8 @@ browser storage and are not synchronized across devices by this integration.
 
 Create a production build with `npm run build`. The result module has its own
 regression suite: `npm run test:results` (needs the dev server and Chromium).
+`npm run test:all` runs the result, examination and Code Lab suites in sequence,
+each against a freshly started API with an empty store.
 
 ## Prototype scope
 

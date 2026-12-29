@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BadgeCheck,
@@ -140,6 +140,16 @@ export default function ResultManagement({ api, teachers, students, classOptions
     const data = await api.syncRegistry(payload);
     setRegistry(data);
     onToast?.(`Register synced: ${data.classes.length} classes, ${data.students.length} students.`);
+  });
+
+  // A store that has never been synced holds no students, which leaves the
+  // teacher and student apps scoped to nothing, so seed it on the first visit.
+  const autoSynced = useRef(false);
+  useEffect(() => {
+    if (loading || autoSynced.current) return;
+    if ((registry.students || []).length || !students.length) return;
+    autoSynced.current = true;
+    syncRegister();
   });
 
   const selectedExam = exams.find((exam) => exam.id === selectedId) || null;
