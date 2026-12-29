@@ -2,6 +2,10 @@
 // verification, document retrieval with page citations, quiz marking, progress,
 // access control and the browser workspace. Run with a clean store:
 // `rm -rf server/data/ai && npm run test:ai`.
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { chromium } from "playwright-core";
 
 const API = process.env.API_ORIGIN || "http://localhost:8787";
@@ -379,10 +383,108 @@ async function uiSuite() {
   }
 }
 
+
+// Privacy and quota are proven against a throwaway identity and a second API
+// process, so the shared test student keeps its data and the main quota intact.
+async function securitySuite() {
+  console.log("\n== privacy and limits ==");
+  const privacyHeaders = {
+    "x-rakini-role": "student",
+    "x-rakini-user": "ai-privacy-student",
+    "x-rakini-name": "Privacy%20Student",
+  };
+  const privacyApi = (route, options = {}) => api(route, { ...options, headers: { ...privacyHeaders, ...(options.headers || {}) } });
+
+  await privacyApi("/profile", { method: "PUT", body: JSON.stringify({ preferredLanguage: "hi", grade: "Grade 9" }) });
+  await privacyApi("/chat", { method: "POST", body: JSON.stringify({ question: "What is photosynthesis?", stream: false }) });
+  await privacyApi("/documents", {
+    method: "POST",
+    body: JSON.stringify({ title: "Privacy test notes", sourceType: "text", text: "Photosynthesis happens in the chloroplast. Chlorophyll absorbs light." }),
+  });
+
+  const before = await privacyApi("/privacy/export");
+  check(
+    "export returns the caller's own profile, conversation and document",
+    before.status === 200 && before.payload.profile?.preferredLanguage === "hi"
+      && before.payload.conversations.length >= 1 && before.payload.documents.length >= 1,
+    JSON.stringify({ conversations: before.payload.conversations?.length, documents: before.payload.documents?.length }),
+  );
+  check("export names no other student's rows", before.payload.conversations.every((entry) => entry.userId === "ai-privacy-student"));
+
+  const wrongConfirmation = await privacyApi("/privacy/delete", { method: "POST", body: JSON.stringify({ confirmation: "yes" }) });
+  check("delete needs the DELETE confirmation", wrongConfirmation.status === 400, String(wrongConfirmation.status));
+
+  const removed = await privacyApi("/privacy/delete", { method: "POST", body: JSON.stringify({ confirmation: "DELETE" }) });
+  check(
+    "delete removes conversations, documents, quizzes and the profile",
+    removed.status === 200 && removed.payload.removed.conversations >= 1 && removed.payload.removed.documents >= 1 && removed.payload.removed.profile === 1,
+    JSON.stringify(removed.payload.removed),
+  );
+
+  const after = await privacyApi("/privacy/export");
+  check(
+    "export is empty after deletion",
+    after.payload.profile === null && after.payload.conversations.length === 0 && after.payload.documents.length === 0,
+    JSON.stringify({ profile: after.payload.profile, conversations: after.payload.conversations?.length }),
+  );
+  check("the shared student keeps its data", (await api("/documents")).payload.documents.length >= 1);
+
+  const adminAudit = await api("/audit?limit=200", { headers: { "x-rakini-role": "admin", "x-rakini-user": "ai-test-admin" } });
+  const privacyAudit = (adminAudit.payload.entries || []).find((entry) => entry.action === "privacy_delete" && entry.userId === "ai-privacy-student");
+  check("the deletion is in the audit log", Boolean(privacyAudit), JSON.stringify((adminAudit.payload.entries || []).map((entry) => entry.action).slice(0, 6)));
+  check("audit details are redacted", privacyAudit ? !/\S+@\S+\.\S+/.test(privacyAudit.detail) : false, privacyAudit?.detail);
+
+  const storeDir = await mkdtemp(path.join(os.tmpdir(), "rakini-ai-quota-"));
+  const quotaPort = Number(process.env.QUOTA_TEST_PORT || 8799);
+  const quotaOrigin = `http://localhost:${quotaPort}`;
+  const child = spawn(process.execPath, ["server/index.js"], {
+    cwd: path.join(path.dirname(new URL(import.meta.url).pathname), ".."),
+    env: { ...process.env, PORT: String(quotaPort), AI_STORE_DIR: storeDir, AI_STORE: "json", AI_USER_RATE_LIMIT: "3" },
+    stdio: "ignore",
+  });
+  try {
+    let ready = false;
+    for (let attempt = 0; attempt < 80 && !ready; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      ready = await fetch(`${quotaOrigin}/api/health`).then((response) => response.ok).catch(() => false);
+    }
+    check("the quota test server answered", ready);
+    const answers = [];
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const response = await fetch(`${quotaOrigin}/api/ai/chat`, {
+        method: "POST",
+        headers: identity,
+        body: JSON.stringify({ question: "What is photosynthesis?", stream: false }),
+      });
+      answers.push({ status: response.status, payload: await response.json().catch(() => ({})) });
+    }
+    check(
+      "the per-user quota allows its limit and then refuses",
+      answers[0].status === 200 && answers[1].status === 200 && answers[2].status === 200 && answers[3].status === 429,
+      answers.map((entry) => entry.status).join(","),
+    );
+    check("the refusal explains the hourly limit", /hourly AI limit/i.test(answers[3].payload.error || ""), answers[3].payload.error);
+    const otherUser = await fetch(`${quotaOrigin}/api/ai/chat`, {
+      method: "POST",
+      headers: { ...identity, "x-rakini-user": "ai-quota-neighbour" },
+      body: JSON.stringify({ question: "What is photosynthesis?", stream: false }),
+    });
+    check("one student's exhausted quota does not block another", otherUser.status === 200, String(otherUser.status));
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise((resolve) => {
+      child.once("exit", resolve);
+      setTimeout(resolve, 3000).unref();
+    });
+    await rm(storeDir, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   await apiSuite();
   await phase2Suite();
   await uiSuite();
+  await securitySuite();
   console.log("\n== summary ==");
   if (failures.length) {
     console.log(`FAIL ${failures.length} check(s): ${failures.join(", ")}`);

@@ -191,6 +191,13 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
 - Authorisation lives in `server/ai/security.js`: add a capability there and call
   `guard(identity, "<capability>")` in the route instead of testing roles inline.
   Teacher routes must record an audit entry with `recordAudit`.
+- `test:ai` proves privacy and quota without touching the shared test student: the
+  privacy checks run on the `ai-privacy-student` identity and are deleted at the end,
+  and the quota check spawns a second API on :8799 with `AI_USER_RATE_LIMIT=3` and a
+  temp `AI_STORE_DIR`. The quota counter is in-process, so restart the API to reset it.
+- The privacy UI lives in the Profile tab of the tutor (`src/AIProfilePanel.jsx`):
+  export downloads the JSON, delete needs the literal `DELETE`. Keep both behind the
+  same capability names so the server stays the authority.
 - Every AI answer's `meta` carries `adaptation`, `diagram`, `units` and `code` when
   those tools ran. The UI reads them directly; keep the keys stable.
 - Teacher artefacts come from the knowledge pack and the quiz bank only. Do not add a

@@ -165,6 +165,15 @@ All routes below need the same identity as the rest of `/api/ai`.
 | GET | `/privacy/export` | — | The caller's profile, conversations, documents, progress, quizzes and audit rows |
 | POST | `/privacy/delete` | `{ confirmation: "DELETE" }` | `{ deletedAt, removed }` |
 
+Authorisation is a capability matrix (`server/ai/security.js`), not a per-route role
+test: `GET /security/matrix` returns the caller's capabilities and the full matrix.
+Every authenticated call also passes the per-user quota (`AI_USER_RATE_LIMIT`, default
+240 per hour, `429` with an hourly-limit message when exhausted); the counter is per
+college and user, so one student cannot spend a classmate's budget. Deletion needs the
+literal `DELETE` and answers `400` otherwise; both export and delete write a redacted
+audit entry (emails, phone numbers and long digit runs are masked) that administrators
+read through `/audit`.
+
 ### Teacher tools (teacher and admin only)
 
 | Method | Path | Body | Result |

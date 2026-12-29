@@ -56,19 +56,19 @@ Audit date: 2026-12-29. Baseline: branch `ai-teacher-platform`, commit `94de05d`
 
 | # | Work | Deliverable | Status |
 | --- | --- | --- | --- |
-| 1 | Knowledge expansion to 60 entries, 5 per subject, each with a real source | `knowledge.js` | planned |
-| 2 | Agent prompt overhaul for all 12 agents | `agents.js` | planned |
-| 3 | RAG v2: section metadata, RRF fusion, MMR diversity, citation with section | `rag.js` | planned |
-| 4 | Multimodal ingestion: DOCX, PPTX, images/handwriting (OCR), audio (provider) | `extractors/*.js`, `/api/ai/documents` | planned |
-| 5 | Adaptive teaching from age, grade, level, language, history, weak topics | `adaptive.js`, engine + profile | planned |
-| 6 | Extended verification: systems, matrices, statistics, units, code output | `tools/math.js`, `tools/code.js`, `verify.js` | planned |
-| 7 | Diagram generation: plots, flowcharts, concept maps (SVG) | `diagrams.js`, `/api/ai/diagram` | planned |
-| 8 | Voice teacher: browser STT/TTS, provider transcription endpoint | `/api/ai/speech`, `VoiceControls` | planned |
-| 9 | Teacher controls: lesson plans, question papers, assignments, evaluation, class reports | `/api/ai/teacher/*`, teacher panel | planned |
-| 10 | Database: Postgres schema, migrations, repository, JSON import | `server/db/*`, `scripts/migrate-ai.mjs` | planned |
-| 11 | Security: RBAC matrix, audit log, privacy export/delete, per-user quota | `security.js`, audit table | planned |
-| 12 | Tests: unit, integration, security, DB, e2e; both roles | `scripts/test-ai-*.mjs` | planned |
-| 13 | Documentation: architecture, API, setup, schema, report | `docs/*` | planned |
+| 1 | Knowledge expansion to 60 entries, 5 per subject, each with a real source | `server/ai/knowledge.js` (67 entries) | done |
+| 2 | Agent prompt overhaul for all 12 agents | `server/ai/agents.js` | done |
+| 3 | RAG v2: section metadata, RRF fusion, MMR diversity, citation with section | `server/ai/rag.js` | done |
+| 4 | Multimodal ingestion: DOCX, PPTX, images/handwriting (OCR), audio (provider) | `server/ai/extractors/*.js`, `/api/ai/documents` | done |
+| 5 | Adaptive teaching from age, grade, level, language, history, weak topics | `server/ai/adaptive.js`, engine + profile | done |
+| 6 | Extended verification: systems, matrices, statistics, units, code output | `server/ai/tools/*.js`, `verify.js` | done |
+| 7 | Diagram generation: plots, flowcharts, concept maps (SVG) | `server/ai/diagrams.js`, `/api/ai/diagram` | done |
+| 8 | Voice teacher: browser STT/TTS, provider transcription endpoint | `/api/ai/speech`, `src/useSpeech.js` | done |
+| 9 | Teacher controls: lesson plans, question papers, assignments, evaluation, class reports | `server/ai/teacher.js`, `/api/ai/teacher/*`, `src/AITeacherStudio.jsx` | done |
+| 10 | Database: Postgres schema, migrations, repository, JSON import | `db/schema.sql`, `server/ai/db.js`, `scripts/migrate-store.mjs` | done |
+| 11 | Security: RBAC matrix, audit log, privacy export/delete, per-user quota | `server/ai/security.js`, `/api/ai` security, audit and privacy routes | done |
+| 12 | Tests: unit, integration, security, DB, e2e; both roles | `scripts/test-ai-unit.mjs`, `test-ai-db.mjs`, `e2e-ai.mjs` | done |
+| 13 | Documentation: architecture, API, setup, schema, report | `docs/AI-*.md`, `docs/TEST-REPORT.md`, `docs/PHASE2-STATUS.md` | done |
 
 Backward compatibility: every Phase 1 route keeps its path, request shape and
 response fields. New fields are additive; new routes sit under new paths.

@@ -256,6 +256,47 @@ check("uploaded Marathi document is labelled Marathi", marathiRecord.metadata.la
 const marathiHits = await searchDocuments({ collegeId: "college-a", userId: "student-a" }, "हरितद्रव्यात प्रकाशसंश्लेषण कुठे घडते?", { limit: 3 });
 check("Marathi document is retrievable", marathiHits.length > 0 && marathiHits[0].text.includes("हरितद्रव्य"), JSON.stringify(marathiHits.map((hit) => hit.text.slice(0, 40))));
 
+console.log("\n== security ==");
+const { SECURITY_MATRIX, can, capabilitiesFor, redact, createUserLimiter } = await import("../server/ai/security.js");
+
+const student = { collegeId: "college-a", userId: "student-a", role: "student" };
+const teacher = { collegeId: "college-a", userId: "teacher-a", role: "teacher" };
+const admin = { collegeId: "college-a", userId: "admin-a", role: "admin" };
+
+check("every capability names at least one role", Object.values(SECURITY_MATRIX).every((roles) => Array.isArray(roles) && roles.length > 0));
+check("the matrix only lists known roles", Object.values(SECURITY_MATRIX).every((roles) => roles.every((role) => ["student", "teacher", "admin"].includes(role))));
+check("teacher tools are teacher and admin only", SECURITY_MATRIX["ai.teacher.tools"].join(",") === "teacher,admin", JSON.stringify(SECURITY_MATRIX["ai.teacher.tools"]));
+check("the audit log is admin only", SECURITY_MATRIX["ai.audit.read"].join(",") === "admin", JSON.stringify(SECURITY_MATRIX["ai.audit.read"]));
+check("students keep chat, quiz and privacy", ["ai.chat", "ai.quiz", "ai.privacy.export", "ai.privacy.delete"].every((capability) => can(student, capability)));
+check("students cannot grade or read class reports", !can(student, "ai.teacher.grade") && !can(student, "ai.reports.class"));
+check("teachers cannot read the audit log", !can(teacher, "ai.audit.read"));
+check("administrators can read the audit log", can(admin, "ai.audit.read"));
+check("an unknown capability is refused", !can(admin, "ai.not.a.capability"));
+check("a missing identity is refused", !can(null, "ai.chat"));
+check("role matching ignores case", can({ ...student, role: "STUDENT" }, "ai.chat"));
+
+const studentCapabilities = capabilitiesFor("Student");
+check("capabilitiesFor is case-insensitive", studentCapabilities.includes("ai.chat"));
+check("capabilitiesFor never leaks teacher tools", !studentCapabilities.includes("ai.teacher.tools") && !studentCapabilities.includes("ai.audit.read"));
+
+const redacted = redact("Mail priya.sharma@example.com or call +91 98765 43210, id 1234567890123");
+check("redaction masks email addresses", redacted.includes("[email]") && !redacted.includes("priya.sharma@example.com"), redacted);
+check("redaction masks phone numbers", /\[phone\]/.test(redacted) && !redacted.includes("98765 43210"), redacted);
+check("redaction masks long digits", redacted.includes("[number]") && !redacted.includes("1234567890123"), redacted);
+check("redaction is capped at 400 characters", redact("x".repeat(900)).length === 400);
+
+let clock = 1_000_000;
+const limiter = createUserLimiter({ limit: 3, windowMs: 60_000, now: () => clock });
+const verdicts = [limiter.check(student), limiter.check(student), limiter.check(student), limiter.check(student)];
+check("the quota allows exactly its limit", verdicts.slice(0, 3).every((verdict) => verdict.allowed) && verdicts[3].allowed === false, JSON.stringify(verdicts.map((verdict) => verdict.allowed)));
+check("a blocked request reports when the window resets", verdicts[3].resetAt === 1_060_000 && verdicts[3].remaining === 0, JSON.stringify(verdicts[3]));
+check("the quota is per user", limiter.check({ ...student, userId: "student-b" }).allowed === true);
+check("the quota is per college", limiter.check({ ...student, collegeId: "college-b" }).allowed === true);
+clock += 60_001;
+check("the window resets after its duration", limiter.check(student).allowed === true);
+limiter.reset();
+check("reset clears every bucket", limiter.check(student).remaining === 2);
+
 await shutdownOcr();
 rmSync(tmp, { recursive: true, force: true });
 console.log("\n== summary ==");

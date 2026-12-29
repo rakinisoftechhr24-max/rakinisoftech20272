@@ -1,7 +1,8 @@
 # Phase 2 status
 
 Audit and plan: `docs/PHASE2-PLAN.md`. This page records what shipped, what is
-deliberately limited, and how each claim is checked.
+deliberately limited, and how each claim is checked. Check results and how to run
+them: `docs/TEST-REPORT.md`.
 
 ## Completed
 
@@ -17,15 +18,15 @@ deliberately limited, and how each claim is checked.
 | Units | `tools/units.js` — dimension vectors, quantity names, SI factors | N vs kg·m/s² consistent; J vs kg·m/s inconsistent; `force` resolves |
 | Code sandbox | `tools/code.js` — fenced snippets run in the existing sandbox | `print(2 ** 3)` returns 8 and matches an expected output |
 | Verification | `verify.js` adds `units` and `code` checks next to maths and grounding | `test:ai` asserts the checks list |
-| Diagrams | `diagrams.js` — plots, flowcharts, concept maps as escaped SVG | unit checks for paths, boxes, escaping and refusal of non-mathematical input |
-| Diagram in chat | expression extraction for "plot the graph of x^2 from -3 to 3" | browser test finds `.ai-diagram svg` |
+| Diagrams | `diagrams.js` — plots, flowcharts, concept maps as escaped SVG | unit checks for paths, boxes, escaping and refusal of non-mathematical input; browser test finds the `x^2` plot |
 | Voice | `src/useSpeech.js` dictation and read-aloud; `POST /api/ai/speech` | UI falls back gracefully; endpoint returns `503` when unconfigured |
-| Teacher tools | `server/ai/teacher.js` — plans, papers, assignments, evaluation, class report | `test:ai` builds a plan whose blocks sum to the requested minutes, marks a correct MCQ, reads a class report |
-| Teacher UI | `src/AITeacherStudio.jsx` — teacher-only studio view | browser test opens the tutor as a teacher; studio is hidden from students |
-| Student UI | profile panel, diagram rendering, listen buttons, mic button | browser test saves an age and renders a plot |
+| Teacher tools | `server/ai/teacher.js` — plans, papers, assignments, evaluation, class report | `test:ai` builds a plan whose blocks sum to the requested minutes, marks a correct MCQ, reads a class report; the studio built a 45-minute plan, a 13-mark paper and a class report in the browser |
+| Teacher UI | `src/AITeacherStudio.jsx` — teacher-only studio view | browser test opens the tutor as a teacher; the studio tab is absent for students |
+| Student UI | profile panel, diagram rendering, listen buttons, mic button, language strip | browser test saves a profile and renders a plot; the language choice survives a reload |
+| Multilingual teaching | `server/ai/lang/*` and `src/languages.js` — nine languages (`en mr hi te ta kn gu pa bn`) with curated answers, worked examples, practice and voice hints | `test:ai` asks in eight scripts and checks each answer is in its own script and keeps the formula; `test:ai:unit` checks the language matrix |
 | Storage | `db/schema.sql`, `server/ai/db.js`, `store.js` backend switch, `scripts/migrate-store.mjs` | `test:ai:db`: schema, round trip, change detection, row deletion, JSON import |
-| Security | `server/ai/security.js` — capability matrix, audit log with redaction, per-user quota, privacy export and delete | `test:ai` asserts student 403s, admin audit read, data export |
-| Docs | architecture, API, setup and this page | — |
+| Security | `server/ai/security.js` — capability matrix, audit log with redaction, per-user quota, privacy export and delete | `test:ai` asserts student 403s, admin audit read, export, delete with confirmation, audited deletion and a 429 quota on a second API; `test:ai:unit` checks the matrix, redaction and the limiter |
+| Docs | architecture, API, setup, schema, plan, this page and `docs/TEST-REPORT.md` | — |
 
 ## Deliberately limited
 
@@ -45,10 +46,14 @@ deliberately limited, and how each claim is checked.
   and concept diagrams are linear layouts, not a general graph layout engine.
 - **Audit log** — stored in the same store (capped at 5,000 rows per college) rather than
   an append-only external sink.
+- **Quota** — the per-user counter lives in the API process, so a restart clears it and
+  several replicas each keep their own numbers. The window is one hour.
+- **Languages** — curated answers exist in nine Indian languages for the topics the
+  knowledge pack covers; anything else falls back to the English answer with a note.
 
 ## Not started
 
 - Flutter/React Native clients.
 - Class-shared knowledge bases and a teacher review queue for uploads.
 - Institution analytics across colleges.
-- Localisation of the knowledge pack beyond English entries.
+- A per-row repository that lets replicas share the AI store under concurrent writes.
