@@ -2,7 +2,12 @@
 
 Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
 (`server/`) and Supabase-backed assignments. `npm run dev` starts Vite on port
-12000 and the API on 8787; `/api` is proxied by `vite.config.js`.
+12000 and the API on 8787; `/api` is proxied by `vite.config.js` for both the
+dev server and `vite preview`. `vite preview` binds every interface (`host: true`)
+because the sandbox gateway reaches the container by IP, not by localhost.
+
+Python needs `sympy` for the symbolic maths engine and `pypdf` for the result and
+exam suites; both are installed with `pip3 install sympy pypdf`.
 
 ## Layout
 

@@ -88,11 +88,14 @@ export function detectDiagramRequest(question, classification, knowledge, mathRe
       || "";
     const expression = raw
       .replace(/^\s*(?:the\s+|a\s+)?(?:graph|plot|curve|function|equation)?\s*(?:of|for)?\s*/i, "")
-      .split(/\s+(?:from|between|for|over|in|on)\s+/i)[0]
+      .replace(/^\s*(?:y|f\(x\)|x)\s*=\s*/i, "")
+      .split(/\s+(?:from|between|for|over|in|on|and|then|with|showing|explain|explaining|describe|state|find|label)\s+/i)[0]
+      .replace(/[.,;:?]+$/, "")
       .trim();
     if (!expression) return null;
-    const from = Number(String(question).match(/from\s*(-?\d+(?:\.\d+)?)\s*to\s*(-?\d+(?:\.\d+)?)/i)?.[1] ?? -10);
-    const to = Number(String(question).match(/from\s*(-?\d+(?:\.\d+)?)\s*to\s*(-?\d+(?:\.\d+)?)/i)?.[2] ?? 10);
+    const range = String(question).match(/(?:from\s+(-?\d+(?:\.\d+)?)\s*to\s*(-?\d+(?:\.\d+)?))|(?:between\s+(-?\d+(?:\.\d+)?)\s*and\s+(-?\d+(?:\.\d+)?))/i);
+    const from = Number(range?.[1] ?? range?.[3] ?? -10);
+    const to = Number(range?.[2] ?? range?.[4] ?? 10);
     return { kind: "plot", expressions: [expression], from, to, title: `y = ${expression}` };
   }
   return null;

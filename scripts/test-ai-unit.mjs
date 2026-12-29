@@ -145,6 +145,29 @@ check("recent low accuracy marks the topic weak", accuracyPlan.weakMatch === tru
 const examPlan = adaptPlan({ classification: { subject: "commerce", subjectName: "Commerce", topic: "accounting", intent: "explain" }, profile: { level: "senior-school" }, mode: "exam" });
 check("exam mode overrides depth", examPlan.depth === "exam");
 
+console.log("\n== question to expression ==");
+const { extractMathRequest, runMath } = await import("../server/ai/tools/math.js");
+const maths = { subject: "mathematics", topic: "algebra" };
+const withSteps = extractMathRequest("Solve 2x^2 - 7x + 3 = 0 step by step", "solve", maths);
+check("a trailing 'step by step' stays out of the expression", withSteps?.expression === "(2x^2 - 7x + 3 ) - ( 0)", JSON.stringify(withSteps));
+check("the cleaned equation still solves", (await runMath(withSteps)).result === "[1/2, 3]");
+const showingWork = extractMathRequest("What is the derivative of x^3 + 2x, showing your work", "solve", maths);
+check("'showing your work' is stripped too", showingWork?.expression === "x^3 + 2x" && (await runMath(showingWork)).result === "3*x**2 + 2", JSON.stringify(showingWork));
+const integrateDetail = extractMathRequest("Integrate 3x^2 with respect to x in detail", "solve", maths);
+check("'in detail' does not break an integral", integrateDetail?.expression === "3x^2" && (await runMath(integrateDetail)).result === "x**3", JSON.stringify(integrateDetail));
+const sinLimit = extractMathRequest("Find the limit of sin(x)/x as x approaches 0", "solve", maths);
+check("a limit question becomes a limit request", sinLimit?.operation === "limit" && sinLimit?.point === "0" && (await runMath(sinLimit)).result === "1", JSON.stringify(sinLimit));
+const eLimit = extractMathRequest("What is the limit of (1 + 1/x)^x as x approaches infinity", "solve", maths);
+check("'infinity' is read as oo", eLimit?.point === "oo" && (await runMath(eLimit)).result === "E", JSON.stringify(eLimit));
+check("prose is not mistaken for an expression", extractMathRequest("Explain why the sky is blue", "solve", maths) === null);
+const factorised = extractMathRequest("factorise x^2 - 5x + 6", "solve", maths);
+check("British spelling factorises", factorised?.operation === "factor" && (await runMath(factorised)).result === "(x - 3)*(x - 2)", JSON.stringify(factorised));
+const sineDerivative = extractMathRequest("differentiate sin(x) with respect to x", "solve", maths);
+check("a derivative without digits is still extracted", sineDerivative?.operation === "derivative" && (await runMath(sineDerivative)).result === "cos(x)", JSON.stringify(sineDerivative));
+const power = extractMathRequest("Evaluate 2^10", "solve", maths);
+check("a digit-only expression evaluates", power?.operation === "evaluate" && (await runMath(power)).result === "1024.00000000", JSON.stringify(power));
+check("a plot request is left to the diagram", extractMathRequest("Plot y = x^2 - 4", "explain", maths) === null);
+
 console.log("\n== verification tools ==");
 const { checkUnits, convertUnits, parseUnits } = await import("../server/ai/tools/units.js");
 const { runAdvanced } = await import("../server/ai/tools/advanced.js");

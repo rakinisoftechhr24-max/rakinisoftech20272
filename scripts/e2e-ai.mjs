@@ -199,6 +199,13 @@ async function phase2Suite() {
 
   const plotChat = await chat("plot the graph of x^2 from -3 to 3");
   check("chat attaches a plot to the answer", plotChat.meta?.diagram?.kind === "plot" && plotChat.meta.diagram.svg.length > 1000, JSON.stringify(plotChat.meta?.diagram?.kind));
+  const plotEquation = await chat("Plot y = x^2 - 4");
+  check("'plot y = ...' draws the right-hand side", plotEquation.meta?.diagram?.meta?.expressions?.[0] === "x**2 - 4", JSON.stringify(plotEquation.meta?.diagram?.meta));
+  const plotExplained = await chat("Plot the graph of x^2 - 4 and explain the roots");
+  check("a trailing instruction does not spoil the plot", plotExplained.meta?.diagram?.meta?.expressions?.[0] === "x**2 - 4", JSON.stringify(plotExplained.meta?.diagram?.meta));
+  const plotBetween = await chat("Sketch the curve of y = 1/x between 1 and 5");
+  const betweenDomain = plotBetween.meta?.diagram?.meta?.domain || [];
+  check("'between a and b' sets the domain", betweenDomain[0] === 1 && betweenDomain[1] === 5, JSON.stringify(betweenDomain));
   const unitsChat = await chat("Are the units of force and kg*m/s^2 the same?");
   check("chat verifies units", unitsChat.meta?.units?.consistent === true, JSON.stringify(unitsChat.meta?.units));
   const codeChat = await chat("Run this code and tell me the output:\n```python\nprint(2 ** 3)\n```");

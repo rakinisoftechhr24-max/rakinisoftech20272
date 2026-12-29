@@ -117,8 +117,15 @@ const LEADING_PHRASES = [
   /^(?:what\s+is|what's|what\s+are|find|calculate|compute|evaluate|solve|tell\s+me|can\s+you|give\s+me|how\s+do\s+i|how\s+to)\s+/i,
   /^the\s+/i,
   /^(?:value|derivative|integral|antiderivative|solution|result|answer)\s+(?:of|to)\s+/i,
-  /^(?:differentiate|integrate|simplify|expand|factor|solve)\s+(?:the\s+)?/i,
+  /^(?:differentiate|integrate|simplify|expand|factorise|factorize|factor|solve)\s+(?:the\s+)?/i,
   /^for\s+/i,
+  /^of\s+/i,
+];
+
+// Instructions about *how* to answer ("step by step", "show your working") are
+// stripped from both ends, or they end up inside the expression and are refused.
+const TRAILING_PHRASES = [
+  /(?:step\s*[- ]?by\s*[- ]?step|with\s+(?:full\s+|all\s+|clear\s+)?steps?|show(?:ing)?\s+(?:me\s+)?(?:all\s+|the\s+|your\s+)*steps?|show(?:ing)?\s+(?:me\s+)?(?:all\s+|the\s+|your\s+)*work(?:ing)?|with\s+(?:the\s+)?(?:full\s+)?(?:solution|working)|in\s+(?:simple|plain)\s+(?:english|terms)|in\s+detail|for\s+me|please)$/i,
 ];
 
 function cleanExpression(raw) {
@@ -127,6 +134,13 @@ function cleanExpression(raw) {
     changed = false;
     for (const pattern of LEADING_PHRASES) {
       const next = text.replace(pattern, "").trim();
+      if (next !== text) {
+        text = next;
+        changed = true;
+      }
+    }
+    for (const pattern of TRAILING_PHRASES) {
+      const next = text.replace(pattern, "").replace(/[.,;:?]+$/, "").trim();
       if (next !== text) {
         text = next;
         changed = true;
@@ -219,11 +233,30 @@ export async function runMath(request) {
 const MATH_SUBJECTS = new Set(["mathematics", "physics", "chemistry", "engineering", "commerce"]);
 const EXPRESSION_SHAPE = /[0-9]/;
 
+// Words that mark a sentence rather than an expression. Without this guard
+// "Plot y = x^2 - 4" is read as the equation "(Plot y) - (x^2 - 4)".
+const PROSE = /\b(?:limit|approaches|tends|converges|goes|plot|graph|sketch|draw|curve|explain|describe|show|why|how|the|of|as|between|where|differentiate|integrate|simplify|expand|factorise|factorize|factor|evaluate|calculate|compute|find|give|tell)\b/i;
+
+// An expression needs an operator or a function call, not just a word.
+const IS_EXPRESSION = /^[A-Za-z0-9_^+\-*/(). ]+$/;
+
 export function extractMathRequest(question, intent, classification) {
   if (!MATH_SUBJECTS.has(classification.subject)) return null;
   const original = String(question).replace(/```[\s\S]*?```/g, " ").replace(/\s+/g, " ").trim();
   const bounded = original.match(/\bfrom\s+(-?[0-9.]+)\s+to\s+(-?[0-9.]+)/i);
-  const verbMatch = original.match(/\b(differentiate|derivative of|integrate|integral of|antiderivative of|simplify|expand|factor|evaluate)\b/i);
+  const limitMatch = original.match(/\blimit\s+(?:of\s+)?(.+?)\s+as\s+([a-z])\s+(?:approaches|tends\s+to|goes\s+to|converges\s+to|->|\u2192)\s+(.+)$/i);
+  if (limitMatch) {
+    const expression = cleanExpression(limitMatch[1]);
+    const point = limitMatch[3].trim().toLowerCase()
+      .replace(/^\+?(?:infinity|inf|oo)$/, "oo")
+      .replace(/^-(?:infinity|inf|oo)$/, "-oo")
+      .replace(/[.,;:?]+$/, "");
+    const shaped = /^[A-Za-z0-9_^+\-*/(). ]+$/.test(expression) && /[A-Za-z]/.test(expression);
+    if (shaped && /^(?:-?[0-9.]+|-?oo)$/.test(point)) {
+      return { operation: "limit", expression, variable: limitMatch[2].toLowerCase(), point };
+    }
+  }
+  const verbMatch = original.match(/\b(differentiate|derivative of|integrate|integral of|antiderivative of|simplify|expand|factorise|factorize|factor|evaluate)\b/i);
 
   let body = cleanExpression(original)
     .replace(/\b(?:with respect to|w\.r\.t\.?)\s+[a-z]\b/gi, "")
@@ -232,18 +265,18 @@ export function extractMathRequest(question, intent, classification) {
   if (bounded) body = body.split(/\bfrom\s+-?[0-9.]+\s+to\s+-?[0-9.]+/i)[0].trim();
 
   const equation = body.match(/^([A-Za-z0-9_^+\-*/(). ]{1,60}=[A-Za-z0-9_^+\-*/(). ]{1,60})$/);
-  if (equation && EXPRESSION_SHAPE.test(equation[1])) {
+  if (equation && EXPRESSION_SHAPE.test(equation[1]) && !PROSE.test(equation[1])) {
     const [left, right] = equation[1].split("=");
     const expression = `(${left}) - (${right})`;
     if (EXPRESSION_SHAPE.test(expression)) return { operation: "solve", expression, variable: "x", kind: "equation" };
   }
 
-  if (verbMatch && EXPRESSION_SHAPE.test(body)) {
+  if (verbMatch && IS_EXPRESSION.test(body) && !PROSE.test(body)) {
     const verb = verbMatch[1].toLowerCase();
     const operation = verb.startsWith("different") || verb.startsWith("derivative") ? "derivative"
       : verb.startsWith("integrat") || verb.startsWith("integral") || verb.startsWith("antiderivative") ? "integrate"
         : verb.startsWith("expand") ? "expand"
-          : verb.startsWith("factor") ? "factor"
+          : verb.startsWith("factori") || verb.startsWith("factor") ? "factor"
             : verb.startsWith("evaluate") ? "evaluate"
               : "simplify";
     if (operation === "integrate" && bounded) {
@@ -252,7 +285,9 @@ export function extractMathRequest(question, intent, classification) {
     return { operation, expression: body, variable: "x" };
   }
 
-  if (intent === "solve" && EXPRESSION_SHAPE.test(body) && /[+\-*/^]/.test(body)) {
+  // Prose that merely contains a slash or a digit ("limit of sin(x)/x as x approaches 0")
+  // must not be handed to SymPy as an expression.
+  if (intent === "solve" && EXPRESSION_SHAPE.test(body) && /[+\-*/^]/.test(body) && !PROSE.test(body)) {
     return { operation: "solve", expression: body, variable: "x" };
   }
 
