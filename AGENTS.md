@@ -200,6 +200,16 @@ Rakini Smart Education is a React + Vite frontend (`src/`) with an Express API
   same capability names so the server stays the authority.
 - Every AI answer's `meta` carries `adaptation`, `diagram`, `units` and `code` when
   those tools ran. The UI reads them directly; keep the keys stable.
+- Verifiers report two separate things: `ok` (the tool ran) and `verified` (its own
+  result was cross-checked). Systems substitute their solutions back, matrices compare
+  two algorithms, series compare coefficients with `f^(n)(a)/n!`. Never set `verified`
+  from `ok`; a claim that cannot be cross-checked must stay `warn`.
+- `/api/ai/verify` and the answer panel share one verdict policy (`verificationOf` in
+  `server/ai/verify.js`). A student's own equation or expected output is `strict`, so a
+  mismatch is `fail`; a finding about their claim inside a chat answer is a `warn`.
+- Code output comparison has `exact`, `numeric` (relative tolerance) and `contains`
+  modes, and `expectedOutput` may be a list. Use `numeric` for floating point: exact
+  comparison of `0.1 + 0.2` against `0.3` must stay a mismatch.
 - Teacher artefacts come from the knowledge pack and the quiz bank only. Do not add a
   model-generated question paper: the answer key must stay traceable to a source.
 - Diagram SVG is generated and escaped on the server; the client renders it with

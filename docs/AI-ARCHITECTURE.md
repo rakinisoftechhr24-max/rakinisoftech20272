@@ -228,19 +228,23 @@ The engine adds the adaptation to the system prompt and reports it as
 
 ### Verification (`server/ai/tools/advanced.js`, `units.js`, `code.js`)
 
-| Tool | What it proves |
-| --- | --- |
-| `advanced.system` | solves linear systems with SymPy and returns each variable |
-| `advanced.matrix` | determinant, inverse, rank, transpose, trace |
-| `advanced.eigen` | eigenvalues and eigenvectors |
-| `advanced.stats` | count, mean, median, mode, variance and standard deviation |
-| `advanced.series` | Taylor expansion to a requested order |
-| `advanced.sample` | numeric samples of an expression for plotting |
-| `checkUnits` | dimension vectors for both sides of an equation, plus the quantity name; quantity words such as `force` resolve to their SI dimensions |
-| `verifyCode` | runs a fenced snippet in the existing sandbox and compares stdout |
+| Tool | What it computes | How it checks itself |
+| --- | --- | --- |
+| `advanced.system` | every variable of a linear or polynomial system, one to six equations, implicit products such as `2x` accepted | each solution is substituted back into every equation; the largest residual, `maxResidual`, must be 0. A contradictory system reports `consistent: false`, a single equation reports `indeterminate: true` |
+| `advanced.matrix` | determinant, inverse, transpose, rank, trace, and `solve` for `A·x = b` with a `vector` | determinant against the LU diagonal product, inverse against `A·A⁻¹ = I`, solve against `A·x − b`, rank against `columns − null space`, transpose against a double transpose; a singular matrix answers `reason: "singular_matrix"` instead of failing |
+| `advanced.eigen` | eigenvalues, multiplicities and eigenvectors | every eigenvector is checked against `A·v = λ·v`; the largest residual is reported |
+| `advanced.stats` | count, sum, min, max, range, mean, median, mode, quartiles, IQR, population and sample variance and standard deviation | mean × count is compared with the sum and the variance must be non-negative |
+| `advanced.series` | Taylor expansion to a requested order, with each coefficient | every coefficient is compared with `f⁽ⁿ⁾(a)/n!`; a mismatch is counted and reported |
+| `advanced.sample` | numeric samples of an expression for plotting | undefined and infinite points are dropped |
+| `checkUnits` | dimension vectors for both sides of an equation, the quantity name, and the SI base form (`m·kg·s^-2`) | sums are checked term by term, so `kg*m/s^2 + N` passes and `J + N` is refused; quantity words such as `force` resolve to their SI dimensions |
+| `convertUnits` | a numeric conversion between units of the same quantity | refused when the two units measure different dimensions |
+| `verifyCode` | runs a fenced snippet in the existing sandbox and compares stdout | `matchMode` is `exact`, `numeric` (relative tolerance, so `0.30000000000000004` matches `0.3`) or `contains`; several acceptable outputs may be supplied; a timeout is a refusal, not a match |
 
-`verify.js` folds unit and code results into the same `checks` list as maths and
-grounding, so `meta.verified` and the confidence score reflect every tool that ran.
+Every tool returns `ok` (it ran) apart from `verified` (its result was cross-checked),
+so a computed number is never presented as a checked one. `verify.js` maps those
+verdicts to `pass`, `warn` or `fail` in one place (`verificationOf`) and folds them
+into the same `checks` list as maths and grounding, so `meta.verified` and the
+confidence score reflect every tool that ran.
 
 ### Diagrams (`server/ai/diagrams.js`)
 

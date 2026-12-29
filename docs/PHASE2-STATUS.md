@@ -14,10 +14,10 @@ them: `docs/TEST-REPORT.md`.
 | Document grounding | `meta.sources` with page and relevance, plus a grounding check | citation checks in `test:ai` |
 | Classification | topic id and name count as keywords (`topicVocabulary`) | "explain differentiation" routes to `mathematics/differentiation` |
 | Taxonomy | `exam-strategy`, `time-management`, tuned `study-plan`, physics unit vocabulary | routing checks in `test:ai` |
-| Advanced maths | `tools/advanced.js` — systems, matrices, eigen, statistics, series, sampling | unit checks: x+y=5 / x-y=1 gives 3 and 2; det = 5; eigenvalues 2 and 3 |
-| Units | `tools/units.js` — dimension vectors, quantity names, SI factors | N vs kg·m/s² consistent; J vs kg·m/s inconsistent; `force` resolves |
-| Code sandbox | `tools/code.js` — fenced snippets run in the existing sandbox | `print(2 ** 3)` returns 8 and matches an expected output |
-| Verification | `verify.js` adds `units` and `code` checks next to maths and grounding | `test:ai` asserts the checks list |
+| Advanced maths | `tools/advanced.js` — systems, matrices (including `solve`), eigen, statistics, series, sampling | every result is cross-checked: solutions substituted back (`maxResidual` 0), determinant against LU, inverse against `A·A⁻¹ = I`, rank against the null space, eigenvectors against `A·v = λ·v`, series coefficients against `f⁽ⁿ⁾(a)/n!` |
+| Units | `tools/units.js` — dimension vectors, sums, SI base form, quantity names, conversion | `kg*m/s^2 + N` consistent and `J + N` refused; `N` reads as `m·kg·s^-2`; 90 km/h converts to 25 m/s, kg → s refused |
+| Code sandbox | `tools/code.js` — fenced snippets run in the existing sandbox | `print(2 ** 3)` returns 8 and matches; `0.1 + 0.2` matches `0.3` only in `numeric` mode; a list of acceptable outputs and `contains` are supported; a timeout is a refusal |
+| Verification | `verify.js` `verificationOf` maps every tool result to `pass`/`warn`/`fail` and `/verify` returns that verdict next to the result | `test:ai` asserts the verdicts: a passed system, a `warn` for a contradiction, a `fail` for a wrong expected output |
 | Diagrams | `diagrams.js` — plots, flowcharts, concept maps as escaped SVG | unit checks for paths, boxes, escaping and refusal of non-mathematical input; browser test finds the `x^2` plot |
 | Voice | `src/useSpeech.js` dictation and read-aloud; `POST /api/ai/speech` | UI falls back gracefully; endpoint returns `503` when unconfigured |
 | Teacher tools | `server/ai/teacher.js` — plans, papers, assignments, evaluation, class report | `test:ai` builds a plan whose blocks sum to the requested minutes, marks a correct MCQ, reads a class report; the studio built a 45-minute plan, a 13-mark paper and a class report in the browser |

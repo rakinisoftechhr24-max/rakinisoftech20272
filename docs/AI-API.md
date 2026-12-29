@@ -157,13 +157,30 @@ All routes below need the same identity as the rest of `/api/ai`.
 | Method | Path | Body | Result |
 | --- | --- | --- | --- |
 | GET | `/tools` | — | Catalogue of maths operations, units and code languages |
-| POST | `/verify` | `{ kind: "math" \| "units" \| "code" \| "advanced", … }` | `{ kind, result }` |
+| POST | `/verify` | `{ kind: "math" \| "units" \| "code" \| "advanced", … }` | `{ kind, result, check }`, where `check` is `{ status: "pass" \| "warn" \| "fail", detail }` |
 | POST | `/diagram` | `{ kind: "plot", expressions: ["x^2"], from?, to?, title? }` or `{ kind: "flow", steps }` or `{ kind: "concept", center, branches }` | `{ diagram: { ok, kind, svg, meta } }` |
 | POST | `/speech` | `{ audioBase64, mimeType?, language? }` | `{ text, provider }`, `503` when no transcription provider is configured |
 | GET | `/security/matrix` | — | `{ role, capabilities, matrix }` |
 | GET | `/audit?limit=100` | — | `{ entries }`, administrators only |
 | GET | `/privacy/export` | — | The caller's profile, conversations, documents, progress, quizzes and audit rows |
 | POST | `/privacy/delete` | `{ confirmation: "DELETE" }` | `{ deletedAt, removed }` |
+
+`/verify` is the one entry point for every check. Each verifier reports `ok` (it ran)
+and, where it can, `verified` (the result was cross-checked); `check` applies the
+same policy as the answer panel, so a mismatch the caller asked about is a `fail`,
+something that merely could not be checked is a `warn`.
+
+| Kind | Body beyond `kind` | Result fields |
+| --- | --- | --- |
+| `math` | `{ operation, expression, variable?, lower?, upper? }` | `result`, `latex`, `steps` |
+| `units` | `{ left, right }`, or `{ convert: { value, from, to } }` | `consistent`, `left`/`right` with `readable`, `base` (SI form) and `terms`; conversion returns `result` and `factor` |
+| `code` | `{ language, code, stdin?, expectedOutput?, expectedExitCode?, matchMode?, tolerance? }` | `matched`, `stdout`, `stderr`, `exitCode`; `matchMode` is `exact` (default), `numeric` or `contains`, and `expectedOutput` may be a list of acceptable outputs |
+| `advanced` | `{ operation: "system", equations, variables }` | `solutions`, `consistent`, `indeterminate`, `maxResidual`, `verified` |
+| `advanced` | `{ operation: "matrix", matrix, action, vector? }` | `result`, `verified`; `action` is `determinant`, `inverse`, `transpose`, `rank`, `trace` or `solve` (with `vector`); a singular matrix returns `reason: "singular_matrix"` |
+| `advanced` | `{ operation: "eigen", matrix }` | `eigenvalues`, `spectrum`, `maxResidual`, `verified` |
+| `advanced` | `{ operation: "stats", values }` | `stats` with `count`, `sum`, `min`, `max`, `range`, `mean`, `median`, `mode`, `q1`, `q3`, `iqr`, population and sample variance and standard deviation |
+| `advanced` | `{ operation: "series", expression, variable?, point?, order? }` | `result`, `terms` with each `coefficient` and its `derivativeForm`, `verified` |
+| `advanced` | `{ operation: "sample", expression, from, to, points? }` | `points` as `[x, y]` pairs for plotting |
 
 Authorisation is a capability matrix (`server/ai/security.js`), not a per-route role
 test: `GET /security/matrix` returns the caller's capabilities and the full matrix.

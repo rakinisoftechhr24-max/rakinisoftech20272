@@ -146,7 +146,7 @@ const examPlan = adaptPlan({ classification: { subject: "commerce", subjectName:
 check("exam mode overrides depth", examPlan.depth === "exam");
 
 console.log("\n== verification tools ==");
-const { checkUnits, parseUnits } = await import("../server/ai/tools/units.js");
+const { checkUnits, convertUnits, parseUnits } = await import("../server/ai/tools/units.js");
 const { runAdvanced } = await import("../server/ai/tools/advanced.js");
 const { verifyCode } = await import("../server/ai/tools/code.js");
 check("newton equals kg m / s^2", checkUnits("N", "kg*m/s^2").consistent === true);
@@ -169,6 +169,53 @@ const codeRun = await verifyCode({ language: "python", code: "print(2 ** 3)", ex
 check("sandbox output verified", codeRun.ok && codeRun.matched === true, JSON.stringify(codeRun).slice(0, 120));
 const codeMismatch = await verifyCode({ language: "python", code: "print(2 ** 3)", expectedOutput: "9" });
 check("wrong expected output is caught", codeMismatch.ok && codeMismatch.matched === false);
+
+console.log("\n== verification depth ==");
+check("system solutions are substituted back", system.verified === true && system.maxResidual === 0, JSON.stringify({ verified: system.verified, maxResidual: system.maxResidual }));
+const threeByThree = await runAdvanced({ operation: "system", equations: ["2x - y = 1", "x + y + z = 6", "y + 2z = 5"], variables: ["x", "y", "z"] });
+check("three unknowns solve with implicit products", threeByThree.ok && threeByThree.verified === true
+  && threeByThree.solutions[0].x === "2" && threeByThree.solutions[0].y === "3" && threeByThree.solutions[0].z === "1", JSON.stringify(threeByThree.solutions));
+const contradictory = await runAdvanced({ operation: "system", equations: ["x + y = 3", "x + y = 4"], variables: ["x", "y"] });
+check("contradictory equations are reported as inconsistent", contradictory.ok && contradictory.consistent === false && contradictory.verified === false && /no common solution/i.test(contradictory.detail), contradictory.detail);
+const underdetermined = await runAdvanced({ operation: "system", equations: ["x + y = 5"], variables: ["x", "y"] });
+check("a single equation is flagged as indeterminate", underdetermined.ok && underdetermined.indeterminate === true && underdetermined.verified === false, underdetermined.detail);
+const inverse = await runAdvanced({ operation: "matrix", matrix: [[4, 7], [2, 6]], action: "inverse" });
+check("inverse is checked against the identity", inverse.ok && inverse.verified === true && inverse.residual === 0, JSON.stringify({ verified: inverse.verified, residual: inverse.residual }));
+const singular = await runAdvanced({ operation: "matrix", matrix: [[1, 2], [2, 4]], action: "inverse" });
+check("singular matrix reports itself instead of failing", singular.ok === false && singular.reason === "singular_matrix", JSON.stringify(singular).slice(0, 120));
+const rank = await runAdvanced({ operation: "matrix", matrix: [[1, 2, 3], [2, 4, 6], [0, 1, 0]], action: "rank" });
+check("rank agrees with the null space dimension", rank.ok && rank.result === "2" && rank.verified === true, JSON.stringify(rank).slice(0, 120));
+const linear = await runAdvanced({ operation: "matrix", matrix: [[2, 1], [1, 3]], action: "solve", vector: [5, 10] });
+check("matrix equation is solved and checked", linear.ok && linear.verified === true && /\[\[1\], \[3\]\]/.test(linear.result), linear.result);
+check("determinant is cross-checked with LU", matrix.verified === true);
+check("eigenvectors satisfy A v = lambda v", eigen.verified === true && eigen.maxResidual === 0);
+check("statistics add median, mode and quartiles", statsRun.stats.median === 4.5 && statsRun.stats.mode.join(",") === "4"
+  && statsRun.stats.q1 === 4 && statsRun.stats.q3 === 6 && statsRun.stats.iqr === 2
+  && statsRun.stats.range === 7 && statsRun.stats.sum === 40, JSON.stringify(statsRun.stats));
+check("statistics verdicts are self-checked", statsRun.verified === true);
+const singleStat = await runAdvanced({ operation: "stats", values: [7] });
+check("a single value has no quartiles", singleStat.ok && singleStat.stats.q1 === null && singleStat.stats.q3 === null && singleStat.stats.mean === 7, JSON.stringify(singleStat.stats));
+const seriesTerms = await runAdvanced({ operation: "series", expression: "sin(x)", order: 6 });
+const xCubed = seriesTerms.terms.find((term) => term.power === 3);
+check("series coefficients match f^(n)(0)/n!", seriesTerms.verified === true && xCubed?.coefficient === "-1/6" && xCubed?.derivativeForm === "-1/6", JSON.stringify(seriesTerms.terms.map((term) => term.coefficient)));
+const aboutOne = await runAdvanced({ operation: "series", expression: "exp(x)", point: "1", order: 4 });
+check("expansion about a non-zero point is verified", aboutOne.ok && aboutOne.verified === true, aboutOne.detail);
+const sumUnits = parseUnits("kg*m/s^2 + N");
+check("a sum of matching units is accepted", sumUnits.ok && sumUnits.consistentTerms === true && sumUnits.termCount === 2 && sumUnits.base === "m·kg·s^-2", JSON.stringify(sumUnits.terms));
+const mixedSum = parseUnits("J + N");
+check("a sum of mismatched units is refused", mixedSum.ok && mixedSum.consistentTerms === false, JSON.stringify(mixedSum.terms));
+check("mixed sums fail the equation check", checkUnits("J + N", "J").consistent === false && /cannot be added/i.test(checkUnits("J + N", "J").detail));
+const converted = convertUnits({ value: 90, from: "km/h", to: "m/s" });
+check("units convert numerically", converted.ok && converted.result === 25, JSON.stringify(converted));
+check("conversion across quantities is refused", convertUnits({ value: 5, from: "kg", to: "s" }).ok === false);
+const numericCode = await verifyCode({ language: "python", code: "print(0.1 + 0.2)", expectedOutput: "0.3", matchMode: "numeric" });
+check("numeric output matches within a tolerance", numericCode.ok && numericCode.matched === true, JSON.stringify({ matched: numericCode.matched, stdout: numericCode.stdout }));
+const exactCode = await verifyCode({ language: "python", code: "print(0.1 + 0.2)", expectedOutput: "0.3" });
+check("the same output fails an exact comparison", exactCode.ok && exactCode.matched === false, exactCode.stdout);
+const contained = await verifyCode({ language: "python", code: "print('sum = 7')", expectedOutput: "sum = 7", matchMode: "contains" });
+check("contains mode finds a line in the output", contained.ok && contained.matched === true);
+const alternatives = await verifyCode({ language: "python", code: "print(6 * 7)", expectedOutput: ["41", "42"] });
+check("any acceptable output is accepted", alternatives.ok && alternatives.matched === true, JSON.stringify(alternatives.expected));
 
 console.log("\n== diagrams ==");
 const { plotDiagram, flowDiagram, conceptDiagram } = await import("../server/ai/diagrams.js");

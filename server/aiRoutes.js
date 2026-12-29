@@ -7,8 +7,9 @@ import { answerOnce, streamAnswer } from "./ai/engine.js";
 import { knowledgeTitles } from "./ai/knowledge.js";
 import { mathCapabilities, runMath } from "./ai/tools/math.js";
 import { ADVANCED_OPERATIONS, runAdvanced } from "./ai/tools/advanced.js";
-import { checkUnits, unitCatalog } from "./ai/tools/units.js";
+import { checkUnits, convertUnits, unitCatalog } from "./ai/tools/units.js";
 import { verifyCode } from "./ai/tools/code.js";
+import { verificationOf } from "./ai/verify.js";
 import { buildDiagram } from "./ai/diagrams.js";
 import { languageCatalog } from "./codeRunner.js";
 import { bankSize, quizItems, findItem } from "./ai/quizBank.js";
@@ -410,14 +411,29 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
   })));
 
   // One entry point for every verifier, so teachers and tests can check a claim
-  // without going through a full chat turn.
+  // without going through a full chat turn. The `check` verdict comes from the
+  // same policy the answer panel uses.
   app.post("/api/ai/verify", route(async (identity, req) => {
     guard(identity, "ai.verify");
     const kind = String(req.body?.kind || "math");
-    if (kind === "units") return { kind, result: checkUnits(req.body?.left, req.body?.right) };
-    if (kind === "code") return { kind, result: await verifyCode(req.body || {}) };
-    if (kind === "advanced") return { kind, result: await runAdvanced(req.body || {}) };
-    return { kind: "math", result: await runMath(req.body || {}) };
+    if (kind === "units") {
+      if (req.body?.convert) {
+        const result = convertUnits(req.body.convert);
+        return { kind, result, check: verificationOf("units", { ...result, consistent: result.ok }) };
+      }
+      const result = checkUnits(req.body?.left, req.body?.right);
+      return { kind, result, check: verificationOf("units", result) };
+    }
+    if (kind === "code") {
+      const result = await verifyCode(req.body || {});
+      return { kind, result, check: verificationOf("code", result) };
+    }
+    if (kind === "advanced") {
+      const result = await runAdvanced(req.body || {});
+      return { kind, result, check: verificationOf("advanced", result) };
+    }
+    const result = await runMath(req.body || {});
+    return { kind: "math", result, check: verificationOf("mathematics", result) };
   }));
 
   app.post("/api/ai/diagram", route(async (identity, req) => {

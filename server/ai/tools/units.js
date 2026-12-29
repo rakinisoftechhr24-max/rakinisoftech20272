@@ -59,6 +59,24 @@ function quantityFor(dims) {
   return match ? match.quantity : null;
 }
 
+// The abstract letters above map onto SI base symbols, so a check reads
+// "kg·m·s^-2" rather than "M L T^-2".
+const BASE_SYMBOLS = { L: "m", M: "kg", T: "s", I: "A", K: "K", N: "mol", J: "cd" };
+
+function formatBase(dims) {
+  const parts = DIMENSIONS
+    .filter((dimension) => dims[dimension] !== 0)
+    .map((dimension) => `${BASE_SYMBOLS[dimension]}${dims[dimension] === 1 ? "" : `^${dims[dimension]}`}`);
+  return parts.length ? parts.join("·") : "dimensionless";
+}
+
+function sameDims(first, second) {
+  return DIMENSIONS.every((dimension) => first[dimension] === second[dimension]);
+}
+
+// Products and quotients build one term; "+" and "-" start a new one. Every term of
+// a sum must carry the same dimensions, which is the check a student's equation
+// needs: "kg*m/s^2 + N" is fine, "J + N" is not.
 export function parseUnits(expression) {
   const text = String(expression || "")
     .replace(/[·×]/g, "*")
@@ -69,15 +87,25 @@ export function parseUnits(expression) {
   if (text.length > 120) return { ok: false, reason: "The unit expression is too long." };
   if (/[()]/.test(text)) return { ok: false, reason: "Parentheses are not supported in unit expressions." };
 
-  const dims = emptyDims();
-  let factor = 1;
+  const terms = [];
+  let current = { dims: emptyDims(), factor: 1, sign: 1 };
   let sign = 1;
   let index = 0;
   let expectUnit = true;
 
   while (index < text.length) {
     const char = text[index];
+    if (char === "+" || char === "-") {
+      if (expectUnit) return { ok: false, reason: "A sum needs a unit on both sides of + or -." };
+      terms.push(current);
+      current = { dims: emptyDims(), factor: 1, sign: char === "-" ? -1 : 1 };
+      sign = 1;
+      expectUnit = true;
+      index += 1;
+      continue;
+    }
     if (char === "*" || char === "/") {
+      if (expectUnit) return { ok: false, reason: "A unit must come before * or /." };
       sign = char === "/" ? -1 : 1;
       expectUnit = true;
       index += 1;
@@ -90,25 +118,39 @@ export function parseUnits(expression) {
     const unit = UNITS[name];
     if (!unit) return { ok: false, reason: `The unit "${name}" is not in the supported list.` };
     const power = (match[2] ? Number(match[2]) : 1) * sign;
-    addDims(dims, unit.dims, power);
-    factor *= unit.factor ** power;
+    addDims(current.dims, unit.dims, power);
+    current.factor *= unit.factor ** power;
     index += match[0].length;
     expectUnit = false;
     sign = 1;
   }
+  if (expectUnit) return { ok: false, reason: "The expression ends where a unit was expected." };
+  terms.push(current);
 
   for (const dimension of DIMENSIONS) {
-    if (!Number.isInteger(dims[dimension])) return { ok: false, reason: "Fractional powers are not supported." };
+    for (const term of terms) {
+      if (!Number.isInteger(term.dims[dimension])) return { ok: false, reason: "Fractional powers are not supported." };
+    }
   }
 
+  const first = terms[0];
+  const consistentTerms = terms.every((term) => sameDims(term.dims, first.dims));
   return {
     ok: true,
     expression: String(expression).trim(),
-    dimensions: dims,
-    readable: formatDims(dims),
-    quantity: quantityFor(dims),
-    siFactor: Number(factor.toPrecision(10)),
+    dimensions: first.dims,
+    readable: formatDims(first.dims),
+    base: formatBase(first.dims),
+    quantity: quantityFor(first.dims),
+    siFactor: terms.length === 1 ? first.factor : null,
     units: [...new Set(text.match(/[A-Za-z]+/g) || [])],
+    termCount: terms.length,
+    consistentTerms,
+    terms: terms.map((term) => ({
+      readable: formatDims(term.dims),
+      base: formatBase(term.dims),
+      sign: term.sign,
+    })),
   };
 }
 
@@ -128,9 +170,13 @@ function parseSide(value) {
       expression: String(value).trim(),
       dimensions: full,
       readable: formatDims(full),
+      base: formatBase(full),
       quantity: name,
       siFactor: 1,
       units: [],
+      termCount: 1,
+      consistentTerms: true,
+      terms: [{ readable: formatDims(full), base: formatBase(full), sign: 1 }],
     };
   }
   return parseUnits(value);
@@ -142,15 +188,57 @@ export function checkUnits(left, right) {
   const second = parseSide(right);
   if (!second.ok) return { ok: false, reason: second.reason, side: "right" };
 
-  const consistent = DIMENSIONS.every((dimension) => first.dimensions[dimension] === second.dimensions[dimension]);
+  const leftSummary = { expression: first.expression, readable: first.readable, base: first.base, quantity: first.quantity, terms: first.terms };
+  const rightSummary = { expression: second.expression, readable: second.readable, base: second.base, quantity: second.quantity, terms: second.terms };
+
+  if (!first.consistentTerms || !second.consistentTerms) {
+    const broken = !first.consistentTerms ? leftSummary : rightSummary;
+    return {
+      ok: true,
+      consistent: false,
+      left: leftSummary,
+      right: rightSummary,
+      detail: `The terms of "${broken.expression}" have different dimensions (${broken.terms.map((term) => term.readable).join(", ")}), so they cannot be added.`,
+    };
+  }
+
+  const consistent = sameDims(first.dimensions, second.dimensions);
   return {
     ok: true,
     consistent,
-    left: { expression: first.expression, readable: first.readable, quantity: first.quantity },
-    right: { expression: second.expression, readable: second.readable, quantity: second.quantity },
+    left: leftSummary,
+    right: rightSummary,
     detail: consistent
-      ? `Both sides have dimensions ${first.readable}${first.quantity ? ` (${first.quantity})` : ""}.`
-      : `Left side is ${first.readable} but right side is ${second.readable}, so the equation is not dimensionally consistent.`,
+      ? `Both sides have dimensions ${first.base}${first.quantity ? ` (${first.quantity})` : ""}.`
+      : `Left side is ${first.base} but right side is ${second.base}, so the equation is not dimensionally consistent.`,
+  };
+}
+
+// A numeric conversion is the same ratio of SI factors the dimension check uses,
+// refused when the units measure different quantities.
+export function convertUnits({ value, from, to } = {}) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return { ok: false, reason: "Give a numeric value to convert." };
+  const source = parseSide(from);
+  if (!source.ok) return { ok: false, reason: source.reason, side: "from" };
+  const target = parseSide(to);
+  if (!target.ok) return { ok: false, reason: target.reason, side: "to" };
+  if (!sameDims(source.dimensions, target.dimensions)) {
+    return {
+      ok: false,
+      reason: `"${from}" and "${to}" measure different quantities (${source.readable} vs ${target.readable}).`,
+    };
+  }
+  const factor = source.siFactor / target.siFactor;
+  const result = Number((amount * factor).toPrecision(12));
+  return {
+    ok: true,
+    value: amount,
+    from,
+    to,
+    factor: Number(factor.toPrecision(12)),
+    result,
+    detail: `${amount} ${from} equals ${result} ${to}.`,
   };
 }
 
@@ -159,5 +247,6 @@ export function unitCatalog() {
     symbol,
     quantity: unit.quantity,
     dimensions: formatDims({ ...emptyDims(), ...unit.dims }),
+    base: formatBase({ ...emptyDims(), ...unit.dims }),
   }));
 }

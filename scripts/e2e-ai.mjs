@@ -204,6 +204,32 @@ async function phase2Suite() {
   const codeChat = await chat("Run this code and tell me the output:\n```python\nprint(2 ** 3)\n```");
   check("chat runs code in the sandbox", codeChat.meta?.code?.exitCode === 0, JSON.stringify(codeChat.meta?.code));
 
+  const verify = (body) => api("/verify", { method: "POST", body: JSON.stringify(body) });
+  const verifiedSystem = await verify({ kind: "advanced", operation: "system", equations: ["2x - y = 1", "x + y + z = 6", "y + 2z = 5"], variables: ["x", "y", "z"] });
+  check("system check passes through the API", verifiedSystem.payload.result?.verified === true && verifiedSystem.payload.check?.status === "pass", JSON.stringify(verifiedSystem.payload).slice(0, 140));
+  check("the API reports the solved values", verifiedSystem.payload.result?.solutions?.[0]?.x === "2" && verifiedSystem.payload.result?.solutions?.[0]?.z === "1", JSON.stringify(verifiedSystem.payload.result?.solutions));
+  const inconsistent = await verify({ kind: "advanced", operation: "system", equations: ["x + y = 3", "x + y = 4"], variables: ["x", "y"] });
+  check("an inconsistent system is a warning, not a pass", inconsistent.payload.result?.consistent === false && inconsistent.payload.check?.status === "warn", JSON.stringify(inconsistent.payload.check));
+  const singularMatrix = await verify({ kind: "advanced", operation: "matrix", matrix: [[1, 2], [2, 4]], action: "inverse" });
+  check("a singular matrix is reported by name", singularMatrix.payload.result?.reason === "singular_matrix", JSON.stringify(singularMatrix.payload.result).slice(0, 120));
+  const matrixSolve = await verify({ kind: "advanced", operation: "matrix", matrix: [[2, 1], [1, 3]], action: "solve", vector: [5, 10] });
+  check("a matrix equation is solved and checked", matrixSolve.payload.result?.verified === true && /\[\[1\], \[3\]\]/.test(matrixSolve.payload.result?.result), matrixSolve.payload.result?.result);
+  const statistics = await verify({ kind: "advanced", operation: "stats", values: [2, 4, 4, 4, 5, 5, 7, 9] });
+  check("statistics report quartiles and the mode", statistics.payload.result?.stats?.q1 === 4 && statistics.payload.result?.stats?.q3 === 6
+    && statistics.payload.result?.stats?.iqr === 2 && statistics.payload.result?.stats?.mode?.join(",") === "4", JSON.stringify(statistics.payload.result?.stats));
+  const taylor = await verify({ kind: "advanced", operation: "series", expression: "sin(x)", order: 6 });
+  check("series coefficients are checked against derivatives", taylor.payload.result?.verified === true && taylor.payload.check?.status === "pass", JSON.stringify(taylor.payload.result?.terms?.map((term) => term.coefficient)));
+  const unitSum = await verify({ kind: "units", left: "J + N", right: "J" });
+  check("a mixed unit sum fails the equation check", unitSum.payload.result?.consistent === false && unitSum.payload.check?.status === "fail", JSON.stringify(unitSum.payload.check));
+  const unitBase = await verify({ kind: "units", left: "N", right: "kg*m/s^2" });
+  check("unit checks name SI base units", unitBase.payload.result?.left?.base === "m·kg·s^-2" && unitBase.payload.check?.status === "pass", JSON.stringify(unitBase.payload.result?.left));
+  const conversion = await verify({ kind: "units", convert: { value: 90, from: "km/h", to: "m/s" } });
+  check("units convert through the API", conversion.payload.result?.result === 25 && conversion.payload.check?.status === "pass", JSON.stringify(conversion.payload.result));
+  const numericCode = await verify({ kind: "code", language: "python", code: "print(0.1 + 0.2)", expectedOutput: "0.3", matchMode: "numeric" });
+  check("numeric code output matches through the API", numericCode.payload.result?.matched === true && numericCode.payload.check?.status === "pass", JSON.stringify(numericCode.payload.result).slice(0, 120));
+  const wrongCode = await verify({ kind: "code", language: "python", code: "print(2 ** 3)", expectedOutput: "9" });
+  check("a wrong expected output fails the check", wrongCode.payload.result?.matched === false && wrongCode.payload.check?.status === "fail", JSON.stringify(wrongCode.payload.check));
+
   console.log("\n== teacher tools and access control ==");
   const blocked = await api("/teacher/lesson-plan", { method: "POST", body: JSON.stringify({ subject: "mathematics", topic: "algebra" }) });
   check("students cannot build lesson plans", blocked.status === 403, String(blocked.status));
