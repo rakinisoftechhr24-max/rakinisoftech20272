@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import katex from "katex";
-import "katex/dist/katex.min.css";
 import {
   Atom, BookOpen, CheckCircle2, Code2, Compass, Cpu, Dna, FlaskConical, GraduationCap, Landmark,
   Languages, Loader2, Mic, Microscope, Plus, Presentation, Send, ShieldAlert, Sigma, Sparkles,
   Trash2, TrendingUp, Upload, Volume2, VolumeX, Wrench,
 } from "lucide-react";
 import { createAiApi } from "./aiClient";
+import { MathBlock, RichText } from "./aiRichText";
 import AIProfilePanel from "./AIProfilePanel";
 import AITeacherStudio from "./AITeacherStudio";
 import { useSpeech } from "./useSpeech";
@@ -34,116 +33,6 @@ const SUGGESTIONS = [
   "What is the time complexity of binary search?",
 ];
 
-function MathBlock({ expression, display }) {
-  const html = useMemo(() => {
-    try {
-      return katex.renderToString(expression, { throwOnError: false, displayMode: display, output: "html" });
-    } catch {
-      return null;
-    }
-  }, [expression, display]);
-  if (!html) return <code className="ai-math-raw">{expression}</code>;
-  return <span className={display ? "ai-math ai-math-display" : "ai-math"} dangerouslySetInnerHTML={{ __html: html }} />;
-}
-
-function Inline({ text }) {
-  const nodes = [];
-  const pattern = /(\$[^$]+\$|\*\*[^*]+\*\*|`[^`]+`)/g;
-  let cursor = 0;
-  let match = pattern.exec(text);
-  let key = 0;
-  while (match) {
-    if (match.index > cursor) nodes.push(text.slice(cursor, match.index));
-    const token = match[0];
-    if (token.startsWith("$")) nodes.push(<MathBlock key={key} expression={token.slice(1, -1)} />);
-    else if (token.startsWith("**")) nodes.push(<strong key={key}>{token.slice(2, -2)}</strong>);
-    else nodes.push(<code key={key}>{token.slice(1, -1)}</code>);
-    key += 1;
-    cursor = match.index + token.length;
-    match = pattern.exec(text);
-  }
-  if (cursor < text.length) nodes.push(text.slice(cursor));
-  return nodes;
-}
-
-function RichText({ text }) {
-  const blocks = [];
-  const lines = String(text || "").split("\n");
-  let list = null;
-  let code = null;
-  let key = 0;
-
-  const flushList = () => {
-    if (!list) return;
-    const Tag = list.ordered ? "ol" : "ul";
-    blocks.push(<Tag key={`list-${key}`}>{list.items.map((item, index) => <li key={index}><Inline text={item} /></li>)}</Tag>);
-    key += 1;
-    list = null;
-  };
-
-  for (const raw of lines) {
-    const line = raw.replace(/\s+$/, "");
-    if (line.trim().startsWith("```")) {
-      if (code === null) {
-        code = [];
-      } else {
-        blocks.push(<pre key={`code-${key}`}><code>{code.join("\n")}</code></pre>);
-        key += 1;
-        code = null;
-      }
-      continue;
-    }
-    if (code !== null) {
-      code.push(raw);
-      continue;
-    }
-    if (!line.trim()) {
-      flushList();
-      continue;
-    }
-    if (/^\$\$.+\$\$$/.test(line.trim())) {
-      flushList();
-      blocks.push(<div key={`display-${key}`} className="ai-display-math"><MathBlock expression={line.trim().slice(2, -2)} display /></div>);
-      key += 1;
-      continue;
-    }
-    const heading = line.match(/^(#{1,4})\s+(.*)$/);
-    if (heading) {
-      flushList();
-      const level = heading[1].length;
-      const Tag = `h${Math.min(level + 2, 5)}`;
-      blocks.push(<Tag key={`h-${key}`}><Inline text={heading[2]} /></Tag>);
-      key += 1;
-      continue;
-    }
-    if (line.startsWith("> ")) {
-      flushList();
-      blocks.push(<blockquote key={`q-${key}`}><Inline text={line.slice(2)} /></blockquote>);
-      key += 1;
-      continue;
-    }
-    const bullet = line.match(/^\s*[-*]\s+(.*)$/);
-    if (bullet) {
-      if (!list || list.ordered) flushList();
-      list = list || { ordered: false, items: [] };
-      list.items.push(bullet[1]);
-      continue;
-    }
-    const numbered = line.match(/^\s*\d+\.\s+(.*)$/);
-    if (numbered) {
-      if (!list || !list.ordered) flushList();
-      list = list || { ordered: true, items: [] };
-      list.items.push(numbered[1]);
-      continue;
-    }
-    flushList();
-    blocks.push(<p key={`p-${key}`}><Inline text={line} /></p>);
-    key += 1;
-  }
-  flushList();
-  if (code !== null && code.length) blocks.push(<pre key={`code-${key}`}><code>{code.join("\n")}</code></pre>);
-  return <div className="ai-rich">{blocks}</div>;
-}
 
 function ConfidenceBadge({ meta }) {
   if (!meta) return null;
@@ -533,7 +422,7 @@ export default function AITutor({ role, teacher, student, auth, onToast }) {
   }, [messages]);
 
   const lastMeta = useMemo(() => [...messages].reverse().find((message) => message.meta)?.meta || null, [messages]);
-  const canTeach = role === "teacher" || role === "admin";
+  const canTeach = ["teacher", "admin"].includes(String(role || "").toLowerCase());
 
   const ask = async (text) => {
     const prompt = (text ?? question).trim();

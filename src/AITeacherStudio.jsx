@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ClipboardList, FileText, Loader2, Plus, Users } from "lucide-react";
+import { RichText } from "./aiRichText";
 
 function todayPlus(days) {
   const date = new Date();
@@ -167,8 +168,8 @@ export default function AITeacherStudio({ api, subjects = [], onToast }) {
             </>
           )}
           <span className="ai-eyebrow">Differentiation</span>
-          <p className="ai-hint"><strong>Support:</strong> {plan.differentiation.support}</p>
-          <p className="ai-hint"><strong>Stretch:</strong> {plan.differentiation.stretch}</p>
+          <div className="ai-hint"><strong>Support:</strong> <RichText text={plan.differentiation.support} /></div>
+          <div className="ai-hint"><strong>Stretch:</strong> <RichText text={plan.differentiation.stretch} /></div>
           {plan.sources.length > 0 && (
             <p className="ai-hint">Sources: {plan.sources.map((source) => source.title).join("; ")}</p>
           )}

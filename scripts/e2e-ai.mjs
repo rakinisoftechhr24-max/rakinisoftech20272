@@ -264,6 +264,7 @@ async function uiSuite() {
     await page.locator(".ai-send").click();
     await page.locator(".ai-diagram svg").last().waitFor({ timeout: 25000 }).catch(() => {});
     check("a plot is drawn in the thread", (await page.locator(".ai-diagram svg").count()) > 0);
+    check("students do not see the teacher studio", (await page.locator(".ai-view-switch button", { hasText: "Teacher studio" }).count()) === 0);
 
     await page.locator(".ai-tabs button", { hasText: "Profile" }).click();
     await page.locator(".ai-profile").waitFor({ timeout: 10000 });
@@ -297,6 +298,12 @@ async function uiSuite() {
     await teacher.locator(".ai-message-assistant .ai-rich").first().waitFor({ timeout: 20000 });
     await teacher.waitForTimeout(2000);
     check("teacher answers a biology question", /cell division|mitosis/i.test(await teacher.locator(".ai-message-assistant .ai-rich").last().innerText()));
+
+    await teacher.locator(".ai-view-switch button", { hasText: "Teacher studio" }).click();
+    await teacher.locator(".ai-studio").waitFor({ timeout: 10000 });
+    await teacher.locator(".ai-studio .ai-button-primary", { hasText: "Build plan" }).click();
+    await teacher.locator(".ai-studio-card .ai-timeline li").first().waitFor({ timeout: 20000 });
+    check("teacher studio builds a lesson plan", (await teacher.locator(".ai-studio-card .ai-timeline li").count()) >= 5);
     await teacher.close();
 
     check("no console or page errors", problems.length === 0, problems.slice(0, 2).join(" | "));
