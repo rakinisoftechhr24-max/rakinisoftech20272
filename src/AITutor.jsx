@@ -118,6 +118,14 @@ function InsightPanel({ meta, status, access, teacher }) {
         <div><dt>Intent</dt><dd>{meta.intent}</dd></div>
         <div><dt>Mode</dt><dd>{meta.mode}</dd></div>
         <div><dt>Engine</dt><dd>{meta.provider === "language-model" ? [meta.providerLabel, meta.model].filter(Boolean).join(" · ") || "language model" : "verified notes"}</dd></div>
+        <div>
+          <dt>Understood by</dt>
+          <dd>
+            {meta.understanding?.source === "model"
+              ? `model${typeof meta.understanding.confidence === "number" ? ` · ${Math.round(meta.understanding.confidence * 100)}%` : ""}`
+              : "keyword classifier"}
+          </dd>
+        </div>
         <div><dt>Access</dt><dd>{meta.access?.mode || access?.mode || "—"}</dd></div>
       </dl>
 

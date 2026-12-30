@@ -11,3 +11,6 @@ server/data/
 
 # Agent scratch space (browser captures, e2e artifacts)
 .agent_tmp/
+
+# Source archive used to import the AI teacher
+/rakini-ai.zip

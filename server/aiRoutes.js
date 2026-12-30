@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { aiConfig, providerSummary, llmConfigured } from "./ai/config.js";
-import { loadSettings, providerDirectory, probeProvider, saveSettings, synthesise, speechProviderStatus, voiceCoverage, voiceFor, warmCache } from "./ai/model/index.js";
+import { configuredSync, loadSettings, providerDirectory, probeProvider, saveSettings, synthesise, speechProviderStatus, voiceCoverage, voiceFor, warmCache } from "./ai/model/index.js";
 import {
   accessFor,
   setAllocation,
@@ -17,6 +17,7 @@ import {
 import { agentCatalog } from "./ai/agents.js";
 import { LEVELS, LANGUAGES, MODES, SUBJECTS } from "./ai/taxonomy.js";
 import { classify } from "./ai/classifier.js";
+import { understandQuestion, applyUnderstanding } from "./ai/model/understand.js";
 import { answerOnce, streamAnswer } from "./ai/engine.js";
 import { knowledgeTitles } from "./ai/knowledge.js";
 import { mathCapabilities, runMath } from "./ai/tools/math.js";
@@ -325,7 +326,9 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
       error.statusCode = 400;
       throw error;
     }
-    return { plan: classify(question, { level: req.body?.level, language: req.body?.language }) };
+    const base = classify(question, { level: req.body?.level, language: req.body?.language });
+    const understood = await understandQuestion(question, { level: req.body?.level });
+    return { plan: applyUnderstanding(base, understood) };
   }));
 
 // Access travels with the answer so the UI can explain itself: which list applied,
@@ -336,8 +339,19 @@ function routedNote(picked, meta) {
   return `${picked.name} was selected, but this question is ${meta?.subjectName || "another subject"}, so ${meta?.teacher?.name || meta?.subjectName || "another teacher"} answered it.`;
 }
 
-function accessMeta(access, meta, teacher) {
-  const outOfScope = !teacher && Boolean(meta?.subject) && meta.subject !== "general" && !access.subjects.includes(meta.subject);
+// The engine can hand the question to another teacher — from the keywords when no
+// model is connected, or from the model's own reading — so the note follows the
+// teacher who actually answered, not the one the request asked for.
+function rerouteNote(picked, meta) {
+  if (!picked || !meta?.teacher || meta.teacher.id === picked.id) return null;
+  return routedNote(picked, meta);
+}
+
+// Out of scope is about the subject that was actually answered: a question handed
+// to a teacher the college never allocated is flagged whether or not the student
+// had picked a teacher beforehand.
+function accessMeta(access, meta) {
+  const outOfScope = Boolean(meta?.subject) && meta.subject !== "general" && !access.subjects.includes(meta.subject);
   return { mode: access.mode, subjects: access.subjects, outOfScope, outsideSubject: outOfScope ? meta.subjectName || meta.subject : "" };
 }
 
@@ -378,9 +392,12 @@ function accessMeta(access, meta, teacher) {
     }
     // A picked teacher keeps the answer when the question is theirs or is general;
     // when the student asks another subject, the router sends it to that subject's
-    // teacher instead of forcing the wrong persona onto the answer.
+    // teacher instead of forcing the wrong persona onto the answer. Without a model
+    // this is decided here from the keywords; with one, the engine asks the model
+    // and reports the switch through meta.teacher, so the persona still follows the
+    // question but the reading of the question comes from the model.
     teacher = picked;
-    if (picked) {
+    if (picked && !configuredSync()) {
       const plan = classify(question, { level: profile?.level, language: req.body?.language });
       const covers = (picked.subjects || []).includes(plan.subject);
       if (plan.subject && plan.subject !== "general" && !covers) teacher = null;
@@ -391,8 +408,9 @@ function accessMeta(access, meta, teacher) {
       try {
         const { answer, meta } = await answerOnce({ question, identity, mode, language: req.body?.language, profile, teacher });
         if (meta) {
-          meta.access = accessMeta(access, meta, teacher);
-          if (picked && teacher !== picked) meta.teacherNote = routedNote(picked, meta);
+          meta.access = accessMeta(access, meta);
+          const note = rerouteNote(picked, meta);
+          if (note) meta.teacherNote = note;
         }
         const conversationId = await appendConversation(identity, req.body?.conversationId, question, answer, meta);
         return res.json({ answer, meta, conversationId });
@@ -419,8 +437,9 @@ function accessMeta(access, meta, teacher) {
         if (event.type === "done") {
           meta = event.meta;
           if (meta) {
-            meta.access = accessMeta(access, meta, teacher);
-            if (picked && teacher !== picked) meta.teacherNote = routedNote(picked, meta);
+            meta.access = accessMeta(access, meta);
+            const note = rerouteNote(picked, meta);
+            if (note) meta.teacherNote = note;
           }
           const conversationId = await appendConversation(identity, req.body?.conversationId, question, answer, meta);
           send({ type: "done", meta, conversationId });

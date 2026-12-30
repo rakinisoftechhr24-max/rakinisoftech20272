@@ -608,12 +608,122 @@ async function securitySuite() {
   }
 }
 
+// A local OpenAI-compatible server stands in for a paid provider. It proves the
+// whole model path — routing request, answer request, streaming — without a key.
+async function startStubProvider() {
+  const { createServer } = await import("node:http");
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const payload = JSON.parse(body || "{}");
+    const messages = payload.messages || [];
+    const system = messages.find((entry) => entry.role === "system")?.content || "";
+    const question = [...messages].reverse().find((entry) => entry.role === "user")?.content || "";
+    requests.push({ system, question, stream: Boolean(payload.stream) });
+
+    const json = (content) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ model: "stub-1", choices: [{ message: { role: "assistant", content } }], usage: { total_tokens: 12 } }));
+    };
+
+    if (system.includes("RAKINI-ROUTE-JSON")) {
+      if (/banana|unroutable/i.test(question)) return json("I am not sure, this looks like a general question to me.");
+      const reading = /plant|sunlight|leaf|leaves|photosynth/i.test(question)
+        ? { subject: "biology", topic: "photosynthesis", intent: "explain", confidence: 0.93, language: "en", reason: "plant food from sunlight" }
+        : /derivative|position.*time/i.test(question)
+          ? { subject: "physics", topic: "kinematics", intent: "explain", confidence: 0.88, language: "en", reason: "velocity is a physics topic" }
+          : { subject: "general", topic: null, intent: "explain", confidence: 0.5, language: "en", reason: "no subject found" };
+      return json(JSON.stringify(reading));
+    }
+
+    const answer = `MODEL ANSWER: ${question.slice(0, 120)}`;
+    if (payload.stream) {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      for (const piece of [answer.slice(0, 20), answer.slice(20)]) {
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: piece } }] })}\n\n`);
+      }
+      res.write("data: [DONE]\n\n");
+      return res.end();
+    }
+    return json(answer);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const origin = `http://127.0.0.1:${server.address().port}/v1`;
+  return { origin, requests, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+async function modelSuite() {
+  console.log("\n== model-driven understanding and answering ==");
+  const stub = await startStubProvider();
+  const admin = { "x-rakini-role": "admin", "x-rakini-user": "ai-test-admin" };
+  try {
+    const saved = await api("/admin/providers", {
+      method: "PUT",
+      headers: admin,
+      body: JSON.stringify({ provider: "custom", model: "stub-1", apiKey: "stub-key", baseUrl: stub.origin }),
+    });
+    check("a provider is saved", saved.status === 200 && saved.payload.saved?.provider === "custom", JSON.stringify(saved.payload.saved));
+    check("the key is never echoed back", !JSON.stringify(saved.payload).includes("stub-key"), JSON.stringify(saved.payload.saved?.maskedKey));
+    const status = await api("/status");
+    check("status reports the model as connected", status.payload.configured === true && status.payload.model === "stub-1", JSON.stringify({ configured: status.payload.configured, model: status.payload.model }));
+
+    const probe = await api("/admin/providers/test", { method: "POST", headers: admin, body: JSON.stringify({ provider: "custom" }) });
+    check("the probe reaches the endpoint", probe.payload.ok === true && probe.payload.ms >= 0, JSON.stringify(probe.payload).slice(0, 120));
+    check("the probe proves the model name", probe.payload.model === "stub-1", String(probe.payload.model));
+
+    const preview = await api("/classify", { method: "POST", body: JSON.stringify({ question: "Explain how plants use sunlight to make food" }) });
+    check("understanding comes from the model", preview.payload.plan?.understanding?.source === "model", JSON.stringify(preview.payload.plan?.understanding));
+    check("the model re-routes a question the keywords cannot place", preview.payload.plan?.subject === "biology" && preview.payload.plan?.topic === "photosynthesis", JSON.stringify({ subject: preview.payload.plan?.subject, topic: preview.payload.plan?.topic }));
+
+    const answered = await chat("Explain how plants use sunlight to make food");
+    check("the answer is written by the model", answered.meta?.provider === "language-model" && answered.meta?.model === "stub-1", JSON.stringify({ provider: answered.meta?.provider, model: answered.meta?.model }));
+    check("the model's own answer text is used", answered.answer.includes("MODEL ANSWER:"), answered.answer.slice(0, 60));
+    check("the answer records the model reading", answered.meta?.understanding?.source === "model" && answered.meta.understanding.confidence === 0.93, JSON.stringify(answered.meta?.understanding));
+    check("the routed teacher is the one the model named", answered.meta?.subject === "biology" && answered.meta?.teacher?.id === "biology", JSON.stringify({ subject: answered.meta?.subject, teacher: answered.meta?.teacher?.id }));
+
+    const crossSubject = await chat("Find the derivative of position with respect to time", { agentId: "mathematics-coach" });
+    check("the model releases a teacher picked for the wrong subject", crossSubject.meta?.subject === "physics" && crossSubject.meta?.teacher?.id === "physics", JSON.stringify({ subject: crossSubject.meta?.subject, teacher: crossSubject.meta?.teacher?.id }));
+    check("the switch is explained to the student", Boolean(crossSubject.meta?.teacherNote), String(crossSubject.meta?.teacherNote).slice(0, 80));
+    check("the requested teacher is still recorded", crossSubject.meta?.teacher?.requested === "mathematics-coach", JSON.stringify(crossSubject.meta?.teacher));
+
+    const streamed = await fetch(`${API}/api/ai/chat`, {
+      method: "POST",
+      headers: identity,
+      body: JSON.stringify({ question: "Explain how plants use sunlight to make food", stream: true }),
+    });
+    const frames = await streamed.text();
+    check("streaming answers are sent as server-sent events", streamed.status === 200 && frames.includes("data: "), String(streamed.status));
+    check("the streamed text comes from the model", frames.includes("MODEL ANSWER:"), frames.slice(0, 80));
+    const doneFrame = frames.split("\n").find((line) => line.startsWith("data: ") && line.includes('"type":"done"'));
+    const donePayload = doneFrame ? JSON.parse(doneFrame.slice(6)) : {};
+    check("the stream closes with meta from the model", donePayload.meta?.provider === "language-model" && donePayload.meta?.understanding?.source === "model", JSON.stringify({ provider: donePayload.meta?.provider }));
+
+    const unusable = await chat("banana");
+    check("an unusable model routing answer falls back to keywords", unusable.meta?.understanding?.source === "keywords", JSON.stringify(unusable.meta?.understanding));
+    check("the answer still comes from the model", unusable.meta?.provider === "language-model" && unusable.answer.includes("MODEL ANSWER:"), unusable.answer.slice(0, 40));
+
+    const routingCalls = stub.requests.filter((entry) => entry.system.includes("RAKINI-ROUTE-JSON")).length;
+    check("every model-routed turn asks the model to read the question", routingCalls >= 5, String(routingCalls));
+  } finally {
+    const reset = await api("/admin/providers", { method: "PUT", headers: admin, body: JSON.stringify({ provider: "none" }) });
+    check("the provider is disconnected afterwards", reset.status === 200, String(reset.status));
+    await stub.close();
+  }
+
+  const offline = await chat("Solve 2x^2 - 7x + 3 = 0");
+  check("without a model the answer falls back to the verified notes", offline.meta?.provider === "verified-notes" && offline.meta?.understanding?.source === "keywords", JSON.stringify({ provider: offline.meta?.provider, understanding: offline.meta?.understanding?.source }));
+  const offlineStatus = await api("/status");
+  check("status reports no model again", offlineStatus.payload.configured === false, String(offlineStatus.payload.configured));
+}
+
 async function main() {
   await apiSuite();
   await accessSuite();
   await phase2Suite();
   await uiSuite();
   await securitySuite();
+  await modelSuite();
   console.log("\n== summary ==");
   if (failures.length) {
     console.log(`FAIL ${failures.length} check(s): ${failures.join(", ")}`);

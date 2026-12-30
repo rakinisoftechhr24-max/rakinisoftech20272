@@ -371,6 +371,43 @@ check("the window resets after its duration", limiter.check(student).allowed ===
 limiter.reset();
 check("reset clears every bucket", limiter.check(student).remaining === 2);
 
+console.log("\n== model understanding ==");
+const { validateUnderstanding, applyUnderstanding, PROMPT_MARKER } = await import("../server/ai/model/understand.js");
+const { classify } = await import("../server/ai/classifier.js");
+
+const readJson = validateUnderstanding('```json\n{"subject":"biology","topic":"cell-division","intent":"compare","confidence":0.91,"language":"en","reason":"asks mitosis vs meiosis"}\n```');
+check("a fenced JSON answer is read", readJson?.subject === "biology" && readJson.topic === "cell-division", JSON.stringify(readJson));
+check("the model reading carries its confidence", readJson?.confidence === 0.91 && readJson.source === "model");
+check("the model reading resolves the agent", readJson?.agent === "biology");
+check("prose around the JSON is ignored", validateUnderstanding('Sure: {"subject":"physics","confidence":0.7} here you go')?.subject === "physics");
+check("an unknown subject is refused", validateUnderstanding({ subject: "astrology", confidence: 0.99 }) === null);
+check("a missing subject is refused", validateUnderstanding({ topic: "algebra", confidence: 0.9 }) === null);
+check("non-JSON output is refused", validateUnderstanding("I think this is a maths question.") === null);
+check("an unknown topic is dropped but the subject kept", validateUnderstanding({ subject: "mathematics", topic: "pottery", confidence: 0.8 })?.topic === null);
+check("an unknown intent is dropped", validateUnderstanding({ subject: "mathematics", intent: "gossip", confidence: 0.8 })?.intent === null);
+check("an unknown language is dropped", validateUnderstanding({ subject: "mathematics", language: "klingon", confidence: 0.8 })?.language === null);
+check("confidence is clamped to 0..1", validateUnderstanding({ subject: "physics", confidence: 7 })?.confidence === 1 && validateUnderstanding({ subject: "physics", confidence: -2 })?.confidence === 0);
+check("a missing confidence defaults to 0.6", validateUnderstanding({ subject: "physics" })?.confidence === 0.6);
+check("a restricted subject list refuses an outside subject", validateUnderstanding({ subject: "physics", confidence: 0.9 }, { subjects: ["mathematics"] }) === null);
+check("the routing prompt carries a stable marker", typeof PROMPT_MARKER === "string" && PROMPT_MARKER === "RAKINI-ROUTE-JSON v1");
+
+const keywordGeneral = classify("Could you tell me how cells split into two new cells", {});
+const modelSaysBiology = validateUnderstanding({ subject: "biology", topic: "cell-division", intent: "explain", confidence: 0.88, reason: "cell division" });
+const merged = applyUnderstanding(keywordGeneral, modelSaysBiology);
+check("the model re-routes a question the keywords miss", merged.subject === "biology" && merged.agent === "biology" && merged.understanding.source === "model", JSON.stringify({ before: keywordGeneral.subject, after: merged.subject }));
+check("re-routing keeps the keyword alternatives", Array.isArray(merged.alternatives));
+check("the model sets the intent", merged.intent === "explain");
+
+const keywordMaths = classify("Solve 2x^2 - 7x + 3 = 0", {});
+const sameSubject = applyUnderstanding(keywordMaths, validateUnderstanding({ subject: "mathematics", topic: "differentiation", intent: "solve", confidence: 0.93 }));
+check("a better topic is taken for the same subject", sameSubject.topic === "differentiation" && sameSubject.topicName === "Differentiation", sameSubject.topic);
+
+const fixed = applyUnderstanding(keywordMaths, modelSaysBiology, { fixedSubject: "mathematics" });
+check("a fixed teacher subject is never overridden", fixed.subject === "mathematics");
+check("a fixed subject still records the model reading", fixed.understanding.subject === "biology");
+check("a fixed subject keeps the keyword intent", fixed.intent === keywordMaths.intent);
+check("no model reading leaves the classification untouched", applyUnderstanding(keywordMaths, null) === keywordMaths);
+
 await shutdownOcr();
 rmSync(tmp, { recursive: true, force: true });
 console.log("\n== summary ==");

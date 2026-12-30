@@ -80,6 +80,27 @@ AI_FALLBACK_PROVIDER=ollama        # keep answering if the hosted API is down
 AI_FALLBACK_MODEL=llama3.1
 ```
 
+### What the model is asked for
+
+Each question sends two requests, not one:
+
+1. **Read the question.** A small JSON-only call (`RAKINI-ROUTE-JSON v1`, at most
+   220 tokens, 8 s timeout) returns the subject, topic, intent, language and a
+   confidence for the question. It is what lets "why do leaves turn yellow in
+   autumn" reach the biology teacher even though no keyword matches, and what
+   releases a teacher the student picked for the wrong subject.
+2. **Write the answer.** The teacher agent prompt with the verified entry, any
+   symbolic result and the retrieved pages, exactly as before.
+
+If the first call fails, times out, returns prose instead of JSON, or names a
+subject/topic that does not exist, the deployment silently keeps the keyword
+routing — nothing breaks, and `meta.understanding.source` tells you which reader
+won. A model that answers the reading question badly therefore costs one wasted
+call, never a wrong answer.
+
+Turn the reading call off only by disconnecting the model; the keyword path is the
+whole offline mode.
+
 ## 2b. Subjects, teachers and access
 
 Every subject ships one or more teachers (Mathematics and Mathematics Exam Coach,
@@ -87,12 +108,13 @@ Physics and Physics Lab Tutor, and so on). A student picks a subject, then a
 teacher, and the request carries both — `agentId` is honoured by the router
 instead of being overridden by topic detection.
 
-Access has two modes:
+Access has three modes:
 
 | Mode | Who decides the subjects | How it is set |
 | --- | --- | --- |
-| College-managed | the institution | **Teacher studio → Subject access**: tick the subjects for a student |
-| Independent | the student | **My subjects** in the tutor; saved to the student profile |
+| College-managed (`college`) | the institution | **Teacher studio → Subject access**: tick the subjects for a student |
+| Independent (`independent`) | the student | **My subjects** in the tutor; saved to the student profile |
+| Staff (`staff`) | nobody — every subject is open | derived from the role (teacher, admin) |
 
 A student who is not allocated anything is independent. In college mode the
 tutor shows a read-only banner and only the allocated subjects; the API answers
@@ -140,9 +162,14 @@ Limits: 5 MB PDF, 400 pages, 400,000 characters. DOCX/PPTX are not extracted yet
 ## 6. Tests
 
 ```bash
-npm run test:ai     # routing, maths, citations, quizzes, access control, UI
-npm run test:all    # results + exams + AI + platform, each on a clean store
+npm run test:ai        # routing, maths, citations, quizzes, access control, UI, model path
+npm run test:ai:unit   # routing validator, extractors, RAG, verifiers, security (no servers)
+npm run test:all       # results + exams + AI + platform, each on a clean store
 ```
+
+`test:ai` needs no vendor key: it starts a stub OpenAI-compatible server, saves it
+as a `custom` provider through the admin API, checks the routing call, the probe,
+JSON and streamed answers, then disconnects it.
 
 `test:all` needs the web server on :12000 and Chromium, and clears
 `server/data/` before each suite.

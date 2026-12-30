@@ -76,6 +76,8 @@ const INTENTS = [
   { id: "explain", patterns: [/\bexplain\b/, /\bwhat is\b/, /\bwhat are\b/, /\bwhy\b/, /\bhow does\b/, /\bhow do\b/, /\bdefine\b/, /\bmeaning of\b/] },
 ];
 
+export const INTENT_IDS = INTENTS.map((intent) => intent.id);
+
 const LANGUAGE_CUES = [
   { id: "mr", pattern: /\b(marathi|मराठी)\b/ },
   { id: "hi", pattern: /\b(hindi|हिंदी|हिन्दी)\b/ },

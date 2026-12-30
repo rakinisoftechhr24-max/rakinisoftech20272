@@ -9,6 +9,7 @@ import { buildDiagram } from "./diagrams.js";
 import { verifyResponse } from "./verify.js";
 import { chatComplete, streamChat, ProviderError } from "./providers.js";
 import { configuredSync } from "./model/index.js";
+import { understandQuestion, applyUnderstanding } from "./model/understand.js";
 import { MODES, LANGUAGES, SUBJECTS } from "./taxonomy.js";
 import { quizItems } from "./quizBank.js";
 import { read } from "./store.js";
@@ -139,7 +140,38 @@ export async function planAnswer({ question, identity, mode = "step-by-step", la
       };
     }
   }
-  const routing = routeAgents(classification, teacher?.id || null);
+  // With a model connected, its reading of the question refines the keywords, and
+  // it can release a teacher the student picked for the wrong subject. Any model
+  // silence, error or unusable answer leaves the keyword result exactly as it was.
+  const understood = await understandQuestion(question, { level: profile?.level });
+  let routedTeacher = teacher;
+  if (understood?.subject && understood.subject !== "general") {
+    const teacherCovers = Boolean(teacherSubject)
+      && (teacher.subjects || []).includes(understood.subject);
+    const disagrees = Boolean(teacherSubject) && !teacherCovers;
+    if (disagrees && understood.confidence >= 0.6) {
+      routedTeacher = null;
+      classification = applyUnderstanding(
+        classify(question, { level: profile?.level, language: lang.response }),
+        understood,
+      );
+    } else if (disagrees) {
+      // The model doubts the picked teacher enough to change the plan, so the teacher
+      // stays and only the reading is recorded.
+      classification = applyUnderstanding(classification, understood, { fixedSubject: teacherSubject });
+    } else {
+      classification = applyUnderstanding(classification, understood, { fixedSubject: teacherCovers ? teacherSubject : null });
+    }
+  } else if (understood) {
+    classification = applyUnderstanding(classification, understood);
+  }
+  if (!classification.understanding) {
+    classification = {
+      ...classification,
+      understanding: { source: "keywords", subject: classification.subject, topic: classification.topic, confidence: classification.confidence, reason: null },
+    };
+  }
+  const routing = routeAgents(classification, routedTeacher?.id || null);
   const knowledge = knowledgeFor(classification.subject, classification.topic);
   const sources = await searchDocuments(identity, question, { limit: 4 });
   const mathRequest = extractMathRequest(question, classification.intent, classification);
@@ -508,6 +540,7 @@ export function answerMeta(plan, verification, used = null) {
     mode: plan.mode,
     confidence: verification.confidence,
     verified: verification.verified,
+    understanding: plan.classification.understanding || null,
     agents: agentSummary(plan.agents),
     teacher: plan.teacher
       ? { ...plan.teacher, requested: plan.requestedTeacher, honour: plan.requestedTeacher ? plan.requestedTeacher === plan.teacher.id : null }

@@ -53,10 +53,17 @@ Routing preview without generating an answer.
     "language": "en",
     "confidence": 0.95,
     "matched": true,
-    "alternatives": []
+    "alternatives": [],
+    "understanding": { "source": "keywords", "subject": "mathematics", "topic": "integration", "confidence": 0.95, "reason": null, "model": false }
   }
 }
 ```
+
+With a model connected the question is also read by the model, and
+`understanding.source` becomes `model` with the model's own `confidence` and a short
+`reason`. A model reading can move the question to another subject or topic — the
+keywords only win when the model is unavailable, times out (8 s), or returns
+something that does not validate against the subject/topic list.
 
 ## POST /chat
 
@@ -99,6 +106,7 @@ subject outright is the case that is refused, because that is a deliberate choic
     "verified": true,
     "provider": "openai",
     "model": "gpt-4o-mini",
+    "understanding": { "source": "model", "subject": "mathematics", "topic": "algebra", "confidence": 0.94, "reason": "quadratic equation to solve", "model": true },
     "teacher": { "id": "mathematics", "name": "Mathematics Teacher" },
     "agents": [{ "id": "mathematics", "name": "Mathematics Teacher" }],
     "access": { "mode": "college", "subjects": ["mathematics", "physics", "computer-science"], "outOfScope": false, "outsideSubject": "" },

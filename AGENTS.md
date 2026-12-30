@@ -73,6 +73,12 @@ route answers 503 `no_voice_provider` and the browser voice is used instead.
   the fallback chain and exports `chatComplete`, `streamChat`, `embedTexts`,
   `transcribeAudio`, `probeProvider`. Never call `fetch` on a provider from
   anywhere else.
+- `server/ai/model/understand.js` — model-driven question understanding. It sends
+  one small JSON-only request (`RAKINI-ROUTE-JSON v1`, 220 tokens, 8 s) and
+  validates the reply against the taxonomy; anything unknown, unparsable or late
+  returns `null` so the keyword classification in `server/ai/classifier.js` stands.
+  `applyUnderstanding` merges the two and never overrides a subject the student
+  fixed by picking a teacher. Every answer carries `meta.understanding`.
 - `server/ai/access.js` — college-managed vs independent subject access, the
   allocation store and `guardSubjectAccess`. The chat route calls it before the
   engine, so an out-of-scope subject answers `teacher_not_allowed` rather than
@@ -227,11 +233,17 @@ route answers 503 `no_voice_provider` and the browser voice is used instead.
   privacy checks run on the `ai-privacy-student` identity and are deleted at the end,
   and the quota check spawns a second API on :8799 with `AI_USER_RATE_LIMIT=3` and a
   temp `AI_STORE_DIR`. The quota counter is in-process, so restart the API to reset it.
+- `test:ai` ends with a stub OpenAI-compatible server (`startStubProvider` in
+  `scripts/e2e-ai.mjs`) that answers routing prompts with JSON and answer prompts
+  with text. It saves the provider through `PUT /admin/providers` and disconnects it
+  again, so the model path is covered without a vendor key. Nothing else in the
+  suite may leave a provider configured — the offline checks assume `none`.
 - The privacy UI lives in the Profile tab of the tutor (`src/AIProfilePanel.jsx`):
   export downloads the JSON, delete needs the literal `DELETE`. Keep both behind the
   same capability names so the server stays the authority.
 - Every AI answer's `meta` carries `adaptation`, `diagram`, `units` and `code` when
-  those tools ran. The UI reads them directly; keep the keys stable.
+  those tools ran. It also always carries `understanding` (`source: "model"` or
+  `"keywords"`) and `access`. The UI reads them directly; keep the keys stable.
 - Verifiers report two separate things: `ok` (the tool ran) and `verified` (its own
   result was cross-checked). Systems substitute their solutions back, matrices compare
   two algorithms, series compare coefficients with `f^(n)(a)/n!`. Never set `verified`

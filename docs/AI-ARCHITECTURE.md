@@ -97,6 +97,9 @@ sequenceDiagram
   S->>API: question + mode
   API->>E: planAnswer()
   E->>E: classify → route → knowledge → retrieval
+  opt model connected
+    E->>E: understand() — model reads subject, topic and intent as JSON
+  end
   E->>T: runMath() when the question is symbolic
   T-->>E: result + LaTeX + steps
   alt model configured
@@ -110,6 +113,35 @@ sequenceDiagram
   V-->>API: checks + confidence + verified flag
   API-->>S: SSE tokens, then metadata (routing, checks, sources, maths)
 ```
+
+### Question understanding
+
+Two readers run in order, and the second only ever refines the first.
+
+1. **Keywords** (`server/ai/classifier.js`) — deterministic scoring over every
+   subject's keyword list, plus a term bank for the nine Indian and three European
+   languages, so a Telugu question about the periodic table still lands on chemistry.
+   It always produces a subject, topic, intent, level and confidence.
+2. **Model** (`server/ai/model/understand.js`) — when a provider is connected, the
+   same question is sent with a routing prompt marked `RAKINI-ROUTE-JSON v1` that
+   asks for one JSON object: `subject`, `topic`, `intent`, `confidence`, `language`
+   and a short reason. The reply is validated against the taxonomy — an unknown
+   subject refuses the reading outright, an unknown topic, intent or language is
+   dropped while the subject is kept, confidence is clamped to 0–1 — so a chatty or
+   malformed answer can only fall back to keywords, never corrupt routing. The
+   request is capped at 220 tokens and eight seconds.
+
+The merge (`applyUnderstanding`) follows three rules: a subject the student fixed by
+picking a teacher is never overridden; a different subject replaces the keyword one
+and moves the answer to that subject's teacher; the same subject only upgrades the
+topic and intent. Every answer carries `meta.understanding.source` (`model` or
+`keywords`) with the confidence and the model's reason, which the AI Tutor shows as
+"Understood by".
+
+Teacher selection is therefore model-driven too: the chat route only pre-filters the
+picked teacher from keywords when no model is configured, and the engine releases a
+teacher the model says belongs to another subject — `meta.teacherNote` then explains
+the switch in the student's own words.
 
 ### Grounding rules given to every agent
 
@@ -201,17 +233,20 @@ WebView or `flutter_math_fork` natively.
 
 | Phase | Scope |
 | --- | --- |
-| Now | Web workspace, 16 agents, verified notes, SymPy verification, document RAG with citations, practice and progress |
-| Next | MySQL/Postgres store, teacher review queue, class-shared knowledge bases, voice input and read-aloud, Android/iOS clients |
-| Later | Adaptive curriculum planning, handwriting maths input, offline packs for low-connectivity schools, institutional analytics |
+| Done | Web workspace, 16 agents, verified notes, SymPy verification, document RAG with citations, practice and progress |
+| Done | MySQL/Postgres store, teacher review queue, class-shared knowledge bases, CLI voice input, Edge neural read-aloud, real language-model providers, model-driven routing, college subject allocation |
+| Next | Android/iOS clients, handwriting maths input, offline packs for low-connectivity schools, institutional analytics |
 
 ## 11. Tests
 
 `npm run test:ai` covers routing for 12 subjects, symbolic solving, grounded
 citation, honesty on unknown questions, prompt-injection resistance, quiz marking,
 progress derivation, access control, conversation storage, SSE streaming and the
-browser workspace. It runs inside `npm run test:all` alongside the results, exams
-and platform suites.
+browser workspace. The suite ends with a stub OpenAI-compatible server, so the
+model path — routing request, probe, JSON and streamed answers, fallback when the
+model answers badly — is exercised without a vendor key. `npm run test:ai:unit`
+tests the routing validator directly. Both run inside `npm run test:all` alongside
+the results, exams and platform suites.
 
 ## 12. Phase 2 additions
 
@@ -307,5 +342,78 @@ store; re-running it converges the database to the file.
 ### Voice (`src/useSpeech.js`, `POST /api/ai/speech`)
 
 Dictation uses the browser speech engine where available; the server endpoint
-transcribes recorded audio when a transcription provider is configured. Read-aloud uses
-the system voice, so it costs nothing and works offline.
+transcribes recorded audio when a transcription provider is configured. Read-aloud
+is covered in §13.
+
+## 13. Phase 3 additions
+
+Phase 3 replaces "offline only" with "real models when you supply a key, and a
+working classroom when you do not". Nothing in Phase 1 or 2 was removed: every new
+layer sits behind a checked boundary and every failure falls back to what came before.
+
+### Provider layer (`server/ai/model/`)
+
+| File | Role |
+| --- | --- |
+| `registry.js` | Provider table: protocol, base URL, key env name, model list, default model, embedding / transcription / voice support |
+| `chatapi.js` | OpenAI-compatible chat completions — also serves Groq, Mistral, OpenRouter, Ollama and in-house gateways |
+| `messagesapi.js` | Anthropic Messages API (streaming, system prompt, max tokens) |
+| `generateapi.js` | Google Gemini `generateContent` (streaming and non-streaming) |
+| `voice.js` | Text to speech for providers that sell it, plus the key-free Edge neural voices |
+| `understand.js` | Model-driven question understanding (§4) |
+| `index.js` | Settings, key loading and masking, provider resolution, probe, cache warm-up, speech synthesis |
+
+A key is written once by an administrator, stored server-side, and only ever read
+back masked (`abcd••••wxyz`). Settings are validated against the registry, so an
+unknown provider, a blank base URL for `custom`, or a model outside the provider's
+list is refused with a readable error instead of failing at the first question.
+`POST /api/ai/admin/providers/test` performs a real round trip and returns the model
+name and latency, which is how a mistyped key or base URL is caught before a student
+sees it. `AI_PROVIDER` / `AI_API_KEY` / `AI_MODEL` / `AI_BASE_URL` in the environment
+take precedence over saved settings, so a school can pin a deployment.
+
+`server/ai/providers.js` is kept as a compatibility re-export of `./model/index.js`,
+so earlier imports and the docs that mention it still resolve.
+
+### Model settings UI (`src/AIModelSettings.jsx`)
+
+Administrators pick a provider, paste a key, choose a model from the provider's list
+or type a custom one, and press Test. The form reports the masked saved key, the
+resolved base URL, the last probe result and whether the deployment is running on
+environment variables, saved settings or verified notes only. Students never see
+this screen: `GET /api/ai/admin/providers` answers `403` for them.
+
+### College subject allocation (`server/ai/access.js`, `src/AISubjectAllocation.jsx`)
+
+A student's access is one of three modes:
+
+| Mode | Meaning | Who changes it |
+| --- | --- | --- |
+| `independent` | The student picks their own subjects and teachers | the student |
+| `college` | The college allocates subjects; the student sees exactly those | an administrator, per user |
+| `staff` | Every subject is open | nobody — derived from the role |
+
+`GET /api/ai/access` returns the mode, the visible catalogue and whether the student
+may edit it. `PUT /api/ai/admin/allocations/:userId` writes a college allocation and
+`DELETE` releases it back to `independent`. A student whose list is managed gets
+`403 allocation_managed` if they try to write it themselves. The AI Tutor only offers
+the allocated subjects and teachers, and a free-form question outside the list is
+still answered but flagged `meta.access.outOfScope` with the subject named, so the
+student can ask the college to add it.
+
+### Voices (`src/useTeacherVoice.js`, `POST /api/ai/tts`)
+
+Read-aloud picks the best available path and says which one it used:
+
+1. **Provider voice** — Azure/OpenAI/Google speech when a key is configured, so the
+   teacher sounds the same on every device.
+2. **Edge neural voices** — key-free, nine Indian and three European languages,
+   cached on disk after the first request, so Read aloud works with no account.
+3. **Browser speech synthesis** — the offline last resort, used when neither the
+   provider nor the server can produce audio.
+
+Each teacher has its own voice profile (rate, pitch, voice id per language), and the
+response carries `synthetic: true` plus a disclosure string, so a school never has to
+guess whether a student is hearing a recording of a person. The read-aloud of a
+mathematics answer expands `x^2` to "x squared" and `\frac{a}{b}` to "a over b" first;
+the spoken form is never rendered as markup.
