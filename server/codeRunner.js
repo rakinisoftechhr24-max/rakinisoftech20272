@@ -1,5 +1,5 @@
-import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+﻿import { spawn, spawnSync } from "node:child_process";
+import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir, homedir } from "node:os";
 import path from "node:path";
 import { existsSync } from "node:fs";
@@ -153,6 +153,41 @@ const LANGUAGES = [
     run: { cmd: "Rscript", args: ["--vanilla", "main.R"] },
     env: { R_HISTFILE: "/dev/null", R_ENVIRON_USER: "/dev/null" },
   },
+  {
+    "id": "latex",
+    "label": "LaTeX",
+    "monaco": "latex",
+    "mode": "local",
+    "timeout": 45000,
+    "run": {
+      "cmd": "pdflatex",
+      "args": [
+        "-interaction=nonstopmode",
+        "-halt-on-error",
+        "-file-line-error",
+        "-no-shell-escape",
+        "main.tex"
+      ]
+    }
+  },
+  {
+    id: "latex",
+    label: "LaTeX",
+    monaco: "latex",
+    mode: "local",
+    timeout: 45000,
+    files: (code) => [["main.tex", code]],
+    run: {
+      cmd: "pdflatex",
+      args: [
+        "-interaction=nonstopmode",
+        "-halt-on-error",
+        "-file-line-error",
+        "-no-shell-escape",
+        "main.tex"
+      ]
+    }
+  },
 ];
 
 const byId = new Map(LANGUAGES.map((language) => [language.id, language]));
@@ -196,7 +231,7 @@ export function languageCatalog() {
 function clip(value) {
   if (!value) return "";
   if (Buffer.byteLength(value) <= MAX_OUTPUT_BYTES) return value;
-  return `${value.slice(0, MAX_OUTPUT_BYTES)}\nâ€¦ output truncated at ${MAX_OUTPUT_BYTES / 1024} KB â€¦`;
+  return `${value.slice(0, MAX_OUTPUT_BYTES)}\nÃ¢â‚¬Â¦ output truncated at ${MAX_OUTPUT_BYTES / 1024} KB Ã¢â‚¬Â¦`;
 }
 
 function runStep({ cmd, args = [], cwd, env, timeout, input }) {
@@ -227,7 +262,7 @@ function runStep({ cmd, args = [], cwd, env, timeout, input }) {
       }
     }
 
-    dockerArgs.push("--", SANDBOX_IMAGE, cmd, ...args);
+    dockerArgs.push("--entrypoint", cmd, SANDBOX_IMAGE, ...args);
 
     let child;
     try {
@@ -327,6 +362,24 @@ async function executeLocal(language, code, stdin) {
     }
     for (const [name, content] of files) {
       await writeFile(path.join(dir, name), content, "utf8");
+    }
+    if (language.id === "latex") {
+      const result = await runStep({ ...language.run, cwd: dir, env: {}, timeout: language.timeout });
+      const compilerOutput = clip(stripDir([result.stdout, result.stderr].filter(Boolean).join("\n"), dir));
+      if (result.exitCode !== 0 || result.timedOut) {
+        return { ok: false, stage: "build", exitCode: result.exitCode, stdout: "", stderr: clip(result.stderr || ""),
+          buildOutput: compilerOutput, durationMs: Date.now() - startedAt, provider: "local",
+          truncated: false, timedOut: Boolean(result.timedOut), diagnostics: parseDiagnostics(compilerOutput, language) };
+      }
+      const pdf = await readFile(path.join(dir, "main.pdf"));
+      if (pdf.length > 5 * 1024 * 1024) {
+        return { ok: false, stage: "build", exitCode: 1, stdout: "", stderr: "",
+          buildOutput: "Generated PDF exceeds the 5 MB preview limit.", durationMs: Date.now() - startedAt,
+          provider: "local", truncated: false, timedOut: false, diagnostics: [] };
+      }
+      return { ok: true, stage: "run", exitCode: 0, stdout: "PDF generated successfully.", stderr: "",
+        buildOutput: compilerOutput, durationMs: Date.now() - startedAt, provider: "local",
+        truncated: false, timedOut: false, diagnostics: [], pdfBase64: pdf.toString("base64"), pdfFileName: "main.pdf" };
     }
     const baseEnv = typeof language.env === "function" ? language.env(dir) : language.env || {};
 
@@ -605,3 +658,4 @@ export async function debugPython(code) {
     rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
+

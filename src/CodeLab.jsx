@@ -32,7 +32,6 @@ import {
   X,
 } from "lucide-react";
 import CodeEditor from "./CodeEditor.jsx";
-import HandwritingBoard from "./HandwritingBoard.jsx";
 import WorkspaceProjects from "./WorkspaceProjects.jsx";
 import { buildReportModel, downloadProjectPdf, printProjectPdf } from "./projectReport.js";
 import StudentProjects from "./StudentProjects.jsx";
@@ -86,6 +85,34 @@ export default function CodeLab({ onToast, role = "Admin", teacher = null, stude
   const [submitting, setSubmitting] = useState(false);
   const [queuedSubmission, setQueuedSubmission] = useState(false);
   const [result, setResult] = useState(null);
+  const [pdfObjectUrl, setPdfObjectUrl] = useState("");
+
+  useEffect(() => {
+    const base64 = result?.pdfBase64;
+    if (!base64) {
+      setPdfObjectUrl("");
+      return undefined;
+    }
+
+    let objectUrl = "";
+    try {
+      const binary = window.atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const pdfBlob = new Blob([bytes], { type: "application/pdf" });
+      objectUrl = window.URL.createObjectURL(pdfBlob);
+      setPdfObjectUrl(objectUrl);
+    } catch (error) {
+      console.error("Unable to prepare the PDF preview:", error);
+      setPdfObjectUrl("");
+    }
+
+    return () => {
+      if (objectUrl) window.URL.revokeObjectURL(objectUrl);
+    };
+  }, [result?.pdfBase64]);
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState("");
   const [tab, setTab] = useState("output");
@@ -98,7 +125,6 @@ export default function CodeLab({ onToast, role = "Admin", teacher = null, stude
   const [showSymbols, setShowSymbols] = useState(false);
 
   const editorRef = useRef(null);
-  const boardTextRef = useRef("");
   const runIdRef = useRef(0);
 
   const code = buffers[languageChoice] ?? "";
@@ -168,7 +194,6 @@ export default function CodeLab({ onToast, role = "Admin", teacher = null, stude
     });
     clearOutput();
     setDebug(null);
-    boardTextRef.current = "";
   };
 
   const resetTemplate = () => {
@@ -206,7 +231,7 @@ export default function CodeLab({ onToast, role = "Admin", teacher = null, stude
       setResult(payload);
       editorRef.current?.setMarkers(payload.diagnostics || []);
       const hasProblems = (payload.diagnostics || []).length > 0 || Boolean(payload.buildOutput);
-      setTab(payload.ok ? "output" : hasProblems ? "problems" : "output");
+      setTab(payload.pdfBase64 ? "preview" : payload.ok ? "output" : hasProblems ? "problems" : "output");
     } catch (error) {
       if (runIdRef.current !== runId) return;
       setRunError(`The code service is unreachable: ${error.message}`);
@@ -267,20 +292,6 @@ export default function CodeLab({ onToast, role = "Admin", teacher = null, stude
     editorRef.current?.insertAtCursor(symbol);
   };
 
-  const handleBoardSync = useCallback(({ text, mode }) => {
-    if (view !== "playground") return;
-    const editor = editorRef.current;
-    if (!editor) return;
-    if (mode === "replace") {
-      editor.replaceAll(text);
-      boardTextRef.current = text;
-      return;
-    }
-    const previous = boardTextRef.current;
-    const delta = previous && text.startsWith(previous) ? text.slice(previous.length) : text;
-    if (delta.trim()) editor.insertAtCursor(delta);
-    boardTextRef.current = text;
-  }, [view]);
 
   useEffect(() => {
     const handler = (event) => {
@@ -553,8 +564,8 @@ export default function CodeLab({ onToast, role = "Admin", teacher = null, stude
       <div className="page-heading cl-heading">
         <div>
           <span className="eyebrow">LEARNING LAB</span>
-          <h1>Code Lab</h1>
-          <p>Write, run, and debug code in 19 languages — or handwrite it on the board below when no keyboard is handy.</p>
+          <h1>Param Coder</h1>
+          <p>Write, run, and debug code across 20 languages.</p>
         </div>
         <div className="cl-heading-badges">
           <span className="cl-chip"><Cpu size={13} /> Runs on this server</span>
@@ -786,6 +797,11 @@ export default function CodeLab({ onToast, role = "Admin", teacher = null, stude
                 <CirclePlay size={14} /> Output
                 {(outputText || errorText) && <i className="cl-tab-dot" />}
               </button>
+              {languageChoice === "latex" && (
+                <button type="button" role="tab" aria-selected={tab === "preview"} className={tab === "preview" ? "cl-tab cl-tab-active" : "cl-tab"} onClick={() => setTab("preview")}>
+                  <FileDown size={14} /> PDF Preview
+                </button>
+              )}
               <button type="button" role="tab" aria-selected={tab === "problems"} className={tab === "problems" ? "cl-tab cl-tab-active" : "cl-tab"} onClick={() => setTab("problems")}>
                 <AlertTriangle size={14} /> Problems
                 {diagnostics.length > 0 && <span className="cl-tab-count">{diagnostics.length}</span>}
@@ -842,6 +858,53 @@ export default function CodeLab({ onToast, role = "Admin", teacher = null, stude
                 </div>
               )}
 
+              {tab === "preview" && (
+                <div className="cl-pdf-preview">
+                  {result?.pdfBase64 ? (
+                    <>
+                      <div className="cl-pdf-toolbar">
+                        <strong title={result.pdfFileName || "main.pdf"}>{result.pdfFileName || "main.pdf"}</strong>
+                        {pdfObjectUrl ? (
+                          <div className="cl-pdf-actions">
+                            <a
+                              className="cl-pdf-download"
+                              href={pdfObjectUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label="Open PDF in a new tab"
+                            >
+                              <FileDown size={14} /> Open PDF
+                            </a>
+                            <a
+                              className="cl-pdf-download"
+                              href={pdfObjectUrl}
+                              download={result.pdfFileName || "main.pdf"}
+                            >
+                              <FileDown size={14} /> Download
+                            </a>
+                          </div>
+                        ) : <span className="cl-pdf-preparing">Preparing PDF…</span>}
+                      </div>
+                      {pdfObjectUrl ? (
+                        <iframe
+                          title="LaTeX PDF Preview"
+                          src={pdfObjectUrl}
+                          loading="lazy"
+                          allow="fullscreen"
+                        />
+                      ) : (
+                        <div className="cl-empty"><strong>Preparing PDF preview…</strong></div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="cl-empty">
+                      <FileDown size={22} />
+                      <strong>PDF not available</strong>
+                      <p>Run the LaTeX document to generate its PDF.</p>
+                    </div>
+                  )}
+                </div>
+              )}
               {tab === "problems" && (
                 <div className="cl-problems">
                   {!diagnostics.length && !buildText && (
@@ -951,12 +1014,6 @@ export default function CodeLab({ onToast, role = "Admin", teacher = null, stude
         </div>
       </section>
 
-      <HandwritingBoard
-        language={effectiveId}
-        languageLabel={language.label}
-        onSync={handleBoardSync}
-        onToast={onToast}
-      />
       </>
       )}
     </div>

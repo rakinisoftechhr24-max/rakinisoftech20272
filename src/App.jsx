@@ -65,7 +65,7 @@ const navigation = [
       { name: "Courses", icon: BookOpen },
       { name: "Examinations", icon: FileCheck2 },
       { name: "Results", icon: ChartNoAxesCombined },
-      { name: "Code Lab", icon: CodeXml, badge: "NEW" },
+      { name: "Code Lab", label: "Programming Language", icon: CodeXml, badge: "NEW" },
       { name: "AI Tutor", icon: Sparkles, badge: "AI" },
     ],
   },
@@ -89,7 +89,7 @@ const roleNavigation = {
       { name: "Lesson Planner", icon: CalendarDays },
       { name: "AI Teacher", icon: Sparkles, badge: "AI" },
       { name: "Assignments", icon: ClipboardList },
-      { name: "Code Lab", icon: CodeXml, badge: "NEW" },
+      { name: "Code Lab", label: "Programming Language", icon: CodeXml, badge: "NEW" },
       { name: "Question Papers", icon: FileCheck2 },
       { name: "Results", icon: ChartNoAxesCombined },
       { name: "Smart Classroom", icon: CalendarDays },
@@ -106,7 +106,7 @@ const roleNavigation = {
       { name: "Digital Books", icon: BookOpen },
       { name: "Smart Classroom", icon: CalendarDays },
       { name: "Assignments", icon: ClipboardList },
-      { name: "Code Lab", icon: CodeXml, badge: "NEW" },
+      { name: "Code Lab", label: "Programming Language", icon: CodeXml, badge: "NEW" },
       { name: "Exams", icon: FileCheck2 },
       { name: "Results", icon: ChartNoAxesCombined },
       { name: "Attendance", icon: CalendarCheck },
@@ -1832,9 +1832,9 @@ export default function App() {
           {activeNavigation.map((group) => (
             <div className="nav-group" key={group.label}>
               <span className="nav-label">{group.label}</span>
-              {group.items.map(({ name, icon: Icon, badge }) => (
+              {group.items.map(({ name, label, icon: Icon, badge }) => (
                 <button key={name} className={`nav-item${activePage === name ? " nav-active" : ""}`} onClick={() => navigate(name)}>
-                  <Icon size={17} strokeWidth={1.8} /><span>{name}</span>{badge && <span className="ai-badge">{badge}</span>}
+                  <Icon size={17} strokeWidth={1.8} /><span>{label || name}</span>{badge && <span className="ai-badge">{badge}</span>}
                 </button>
               ))}
             </div>
@@ -1864,7 +1864,7 @@ export default function App() {
           </div>
         </header>
 
-        <div className="content-area">
+        <div className={`content-area ${activePage === "Code Lab" ? "codelab-content-area" : ""}`}>
           {activePage === "Examinations" && activeRole === "Admin" ? (
             <Suspense fallback={<div className="cl-page-loading">Loading the examination office…</div>}>
               <ExamManagement

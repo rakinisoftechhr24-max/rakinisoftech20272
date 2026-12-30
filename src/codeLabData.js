@@ -364,11 +364,20 @@ cat("Marks:", marks, "\\n")
 cat(sprintf("Total: %d, Average: %.2f\\n", total, average))
 `,
   },
+  {
+    "id": "latex",
+    "label": "LaTeX",
+    "monaco": "latex",
+    "file": "main.tex",
+    "version": "pdfTeX",
+    "template": "\\documentclass[12pt,a4paper]{article}\n\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\\usepackage{amsmath,amssymb}\n\\title{My First LaTeX Document}\n\\author{Student}\n\\date{\\today}\n\n\\begin{document}\n\\maketitle\n\n\\section{Introduction}\nWrite your document here.\n\n\\section{Mathematics}\n\\[\nE = mc^2\n\\]\n\n\\end{document}"
+  },
 ];
 
 export const languageById = new Map(LANGUAGES.map((language) => [language.id, language]));
 
 const DETECTION_RULES = [
+  { id: "latex", weight: [[/\\documentclass(?:\[[^\]]*\])?\s*\{[^}]+\}/, 14], [/\\begin\{document\}/, 12], [/\\usepackage(?:\[[^\]]*\])?\s*\{[^}]+\}/, 8], [/\\(?:begin|end)\{(?:equation\*?|align\*?|tikzpicture|itemize|enumerate)\}/, 7], [/\\(?:section|subsection|chapter)\*?\s*\{/, 4], [/\\(?:frac|sqrt|sum|int|alpha|beta)\b/, 2]] },
   { id: "php", weight: [[/<\?php/i, 10], [/\$\w+\s*=/, 1], [/echo\s+/, 1]] },
   { id: "csharp", weight: [[/using\s+System\s*;/i, 8], [/Console\.(Write|Read)/, 8], [/\bnamespace\s+\w+/, 3], [/static\s+void\s+Main\s*\(/, 6]] },
   { id: "kotlin", weight: [[/fun\s+main\s*\(/, 8], [/\bval\s+\w+/, 2], [/\bdata\s+class\b/, 5], [/println\(/, 2], [/\?\./, 1]] },

@@ -185,20 +185,6 @@
 .cl-board-hint code { padding: 1px 4px; border-radius: 4px; background: #f0f0f8; color: #5b57c0; font-size: 10px; }
 .cl-board-progress { position: absolute; bottom: 0; left: 0; height: 3px; background: linear-gradient(90deg, #6b67d8, #9c97ff); transition: width .2s ease; }
 
-.cl-board-output { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 0; border-top: 1px solid #edeef5; }
-.cl-transcription { padding: 12px 16px; border-right: 1px solid #edeef5; }
-.cl-transcription-raw { padding: 12px 16px; background: #fbfbfe; }
-.cl-transcription-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #7b7e95; font-size: 9.5px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; }
-.cl-transcription-head > span:first-child { display: inline-flex; align-items: center; gap: 5px; }
-.cl-transcription-actions { display: inline-flex; gap: 5px; text-transform: none; letter-spacing: 0; }
-.cl-transcription-code {
-  margin: 8px 0 0; padding: 10px 12px; min-height: 84px; max-height: 190px; overflow: auto;
-  border: 1px solid #e8e9f2; border-radius: 8px; color: #2b2d43; background: #fafbff;
-  font: 11.5px/1.6 "JetBrains Mono", monospace; white-space: pre-wrap; word-break: break-word;
-}
-.cl-transcription-raw pre { margin: 8px 0 0; max-height: 190px; overflow: auto; color: #7c7f96; font: 10.5px/1.6 "JetBrains Mono", monospace; white-space: pre-wrap; word-break: break-word; }
-.cl-transcription-warn { margin: 8px 0 0; color: #a8772b; font-size: 10px; line-height: 1.5; }
-
 @media (max-width: 1280px) {
   .cl-grid { grid-template-columns: minmax(0, 1fr); }
   .cl-editor-panel { border-right: 0; border-bottom: 1px solid #232739; }
@@ -207,8 +193,6 @@
 
 @media (max-width: 900px) {
   .cl-heading-badges { justify-content: flex-start; }
-  .cl-board-output { grid-template-columns: minmax(0, 1fr); }
-  .cl-transcription { border-right: 0; border-bottom: 1px solid #edeef5; }
   .cl-debug-grid { grid-template-columns: minmax(0, 1fr); }
   .cl-editor-host { height: 380px; }
   .cl-board-canvas { height: 300px; }
@@ -383,55 +367,6 @@
   border-radius: 999px; color: #a8621c; background: #fdf4e7; font-size: 9.5px; font-weight: 700;
 }
 
-/* Handwriting review */
-.hw-engine {
-  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px;
-  border: 1px solid #e5e6ef; border-radius: 999px; color: #7c7f96; background: #fff;
-  font-size: 9.5px; font-weight: 600;
-}
-.hw-engine.is-ready { border-color: #bfe4d3; color: #2f7d5d; background: #effaf5; }
-.hw-engine.is-missing { border-color: #f3d5b5; color: #9a5b1f; background: #fdf6ec; }
-
-.hw-typing { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #edeef5; }
-.hw-typing-input { min-height: 120px; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; }
-.hw-palette { display: flex; flex-wrap: wrap; gap: 4px; }
-.hw-palette-key {
-  min-width: 26px; height: 26px; padding: 0 6px; border: 1px solid #e5e6ef; border-radius: 6px;
-  color: #4b4d63; background: #fff; font: 600 11px/1 "JetBrains Mono", monospace;
-}
-.hw-palette-key:hover { border-color: #cfcdf7; background: #f7f6ff; }
-.hw-typing-actions { display: flex; gap: 8px; }
-
-.hw-review { display: grid; gap: 8px; padding: 12px 14px 14px; border-top: 1px solid #edeef5; background: #fbfbfe; }
-.hw-review-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.hw-review-title { color: #2c2e44; font-size: 11px; font-weight: 700; letter-spacing: .3px; margin-right: 8px; }
-.hw-review-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.hw-confidence { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 600; }
-.hw-confidence-good { color: #2f7d5d; }
-.hw-confidence-fair { color: #a8772b; }
-.hw-confidence-low { color: #a63b46; }
-.hw-empty { margin: 0; color: #9092a5; font-size: 10.5px; }
-.hw-error { margin: 0; color: #a63b46; font-size: 10.5px; }
-
-.hw-lines { display: grid; gap: 4px; }
-.hw-line { display: grid; grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 8px; }
-.hw-line-no { color: #b0b2c4; font: 600 10px/1 "JetBrains Mono", monospace; text-align: right; }
-.hw-line-input {
-  width: 100%; padding: 5px 8px; border: 1px solid #e3e4ee; border-radius: 6px;
-  color: #1f2237; background: #fff; font: 11.5px/1.5 "JetBrains Mono", monospace;
-}
-.hw-line-input:focus-visible { outline: 2px solid #b7b3f5; outline-offset: 1px; border-color: #b7b3f5; }
-.hw-line-conf { font: 600 9.5px/1 "Manrope", sans-serif; text-align: right; }
-
-.hw-suggestions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.hw-suggestions-label { display: inline-flex; align-items: center; gap: 4px; color: #8b8da0; font-size: 9.5px; font-weight: 600; }
-.hw-suggestion {
-  padding: 3px 8px; border: 1px dashed #cfcdf7; border-radius: 999px;
-  color: #5b57c0; background: #f6f5ff; font: 600 9.5px/1.4 "JetBrains Mono", monospace;
-}
-.hw-suggestion:hover { border-style: solid; background: #eeecff; }
-.hw-footnote { margin: 0; color: #a2a4b6; font-size: 9.5px; }
-
 /* Personal project workspace */
 .cl-side-section { display: grid; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #edeef5; }
 .cl-side-title { display: inline-flex; align-items: center; gap: 5px; color: #7b7e95; font-size: 9.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
@@ -459,3 +394,507 @@
 .cl-editor-review { height: 320px; border: 1px solid #e7e8f1; border-radius: 10px; overflow: hidden; }
 .cl-run-summary-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid #edeef5; background: #fbfbfe; }
 .cl-run-summary-link { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: #a8772b; font-size: 10px; font-weight: 600; }
+
+.cl-pdf-preview { display:grid; grid-template-rows:auto minmax(360px,1fr); gap:10px; height:100%; min-height:420px; padding:12px; background:#f5f6fa; }
+.cl-pdf-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; color:#45475c; font-size:12px; }
+.cl-pdf-download { display:inline-flex; align-items:center; gap:6px; padding:7px 11px; border:1px solid #d9d9eb; border-radius:8px; background:#fff; color:#514bb5; text-decoration:none; font-weight:700; }
+.cl-pdf-preview iframe { width:100%; height:100%; min-height:380px; border:1px solid #dedfeb; border-radius:8px; background:#fff; }
+
+
+/* CodeLab expanded workspace */
+.cl-page {
+  min-height: calc(100vh - 125px);
+  gap: 9px;
+}
+
+.cl-heading {
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+.cl-heading .eyebrow {
+  margin-bottom: 2px;
+  font-size: 8px;
+}
+
+.cl-heading h1 {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.cl-heading p {
+  margin-top: 3px;
+  font-size: 10px;
+}
+
+.cl-chip {
+  height: 23px;
+  font-size: 9px;
+}
+
+.cl-workbench {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: calc(100vh - 190px);
+}
+
+.cl-grid {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+}
+
+.cl-editor-panel,
+.cl-console-panel {
+  min-height: 0;
+}
+
+.cl-editor-host {
+  flex: 1;
+  height: clamp(520px, calc(100vh - 300px), 1100px);
+  min-height: 520px;
+}
+
+.cl-console-body {
+  flex: 1;
+  min-height: 420px;
+  max-height: none;
+  overflow: auto;
+}
+
+.cl-input-tab {
+  min-height: 100%;
+}
+
+.cl-textarea {
+  flex: 1;
+  min-height: 300px;
+  resize: vertical;
+}
+
+@media (max-width: 900px) {
+  .cl-page {
+    min-height: auto;
+  }
+
+  .cl-workbench {
+    min-height: auto;
+  }
+
+  .cl-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cl-editor-host {
+    height: 52vh;
+    min-height: 380px;
+  }
+
+  .cl-console-body {
+    min-height: 340px;
+  }
+
+  .cl-heading {
+    flex-wrap: wrap;
+  }
+
+  .cl-heading-badges {
+    justify-content: flex-start;
+  }
+}
+/* =========================================================
+   PROGRAMMING LANGUAGE — FULL VIEWPORT RESPONSIVE WORKSPACE
+   Applies only to the Code Lab page.
+   ========================================================= */
+
+.content-area.codelab-content-area {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 14px 14px;
+}
+
+.codelab-content-area .cl-page {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: calc(100vh - 100px);
+  min-height: calc(100dvh - 100px);
+  gap: 10px;
+}
+
+.codelab-content-area .cl-workbench {
+  width: 100%;
+  min-width: 0;
+  min-height: calc(100vh - 165px);
+  min-height: calc(100dvh - 165px);
+}
+
+.codelab-content-area .cl-grid {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr);
+}
+
+.codelab-content-area .cl-editor-panel,
+.codelab-content-area .cl-console-panel {
+  min-width: 0;
+  min-height: 0;
+}
+
+.codelab-content-area .cl-editor-host {
+  width: 100%;
+  height: clamp(560px, calc(100dvh - 260px), 1200px);
+  min-height: 560px;
+}
+
+.codelab-content-area .cl-console-body {
+  min-height: 420px;
+  max-height: none;
+  overflow: auto;
+}
+
+/* Tablet and compact laptop */
+@media (max-width: 1100px) {
+  .content-area.codelab-content-area {
+    padding: 12px 14px;
+  }
+
+  .codelab-content-area .cl-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .codelab-content-area .cl-editor-panel {
+    border-right: 0;
+    border-bottom: 1px solid #232739;
+  }
+
+  .codelab-content-area .cl-editor-host {
+    height: 65vh;
+    min-height: 480px;
+  }
+
+  .codelab-content-area .cl-console-body {
+    min-height: 360px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .content-area.codelab-content-area {
+    padding: 9px 8px 12px;
+  }
+
+  .codelab-content-area .cl-page {
+    min-height: auto;
+    gap: 12px;
+  }
+
+  .codelab-content-area .cl-workbench {
+    min-height: auto;
+  }
+
+  .codelab-content-area .cl-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .codelab-content-area .cl-editor-host {
+    height: 58vh;
+    min-height: 420px;
+  }
+
+  .codelab-content-area .cl-console-body {
+    min-height: 320px;
+    padding: 10px;
+  }
+
+  .codelab-content-area .cl-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .codelab-content-area .cl-heading-badges {
+    justify-content: flex-start;
+  }
+
+  .codelab-content-area .cl-tool-group-end {
+    margin-left: 0;
+  }
+}
+/* =========================================================
+   PROGRAMMING LANGUAGE — FULL VIEWPORT RESPONSIVE WORKSPACE
+   Applies only to the Code Lab page.
+   ========================================================= */
+
+.content-area.codelab-content-area {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 14px 14px;
+}
+
+.codelab-content-area .cl-page {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: calc(100vh - 100px);
+  min-height: calc(100dvh - 100px);
+  gap: 10px;
+}
+
+.codelab-content-area .cl-workbench {
+  width: 100%;
+  min-width: 0;
+  min-height: calc(100vh - 165px);
+  min-height: calc(100dvh - 165px);
+}
+
+.codelab-content-area .cl-grid {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr);
+}
+
+.codelab-content-area .cl-editor-panel,
+.codelab-content-area .cl-console-panel {
+  min-width: 0;
+  min-height: 0;
+}
+
+.codelab-content-area .cl-editor-host {
+  width: 100%;
+  height: clamp(560px, calc(100dvh - 260px), 1200px);
+  min-height: 560px;
+}
+
+.codelab-content-area .cl-console-body {
+  min-height: 420px;
+  max-height: none;
+  overflow: auto;
+}
+
+/* Tablet and compact laptop */
+@media (max-width: 1100px) {
+  .content-area.codelab-content-area {
+    padding: 12px 14px;
+  }
+
+  .codelab-content-area .cl-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .codelab-content-area .cl-editor-panel {
+    border-right: 0;
+    border-bottom: 1px solid #232739;
+  }
+
+  .codelab-content-area .cl-editor-host {
+    height: 65vh;
+    min-height: 480px;
+  }
+
+  .codelab-content-area .cl-console-body {
+    min-height: 360px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .content-area.codelab-content-area {
+    padding: 9px 8px 12px;
+  }
+
+  .codelab-content-area .cl-page {
+    min-height: auto;
+    gap: 12px;
+  }
+
+  .codelab-content-area .cl-workbench {
+    min-height: auto;
+  }
+
+  .codelab-content-area .cl-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .codelab-content-area .cl-editor-host {
+    height: 58vh;
+    min-height: 420px;
+  }
+
+  .codelab-content-area .cl-console-body {
+    min-height: 320px;
+    padding: 10px;
+  }
+
+  .codelab-content-area .cl-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .codelab-content-area .cl-heading-badges {
+    justify-content: flex-start;
+  }
+
+  .codelab-content-area .cl-tool-group-end {
+    margin-left: 0;
+  }
+}
+/* =========================================================
+   LATEX PDF — RESPONSIVE WEB / ANDROID / IOS PREVIEW
+   ========================================================= */
+
+.cl-pdf-preview {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 520px;
+  box-sizing: border-box;
+  padding: 10px;
+  gap: 10px;
+  overflow: hidden;
+  background: #f5f6fa;
+}
+
+.cl-pdf-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 10px;
+  color: #45475c;
+  font-size: 12px;
+}
+
+.cl-pdf-toolbar > strong {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.cl-pdf-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cl-pdf-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid #d9d9eb;
+  border-radius: 8px;
+  background: #fff;
+  color: #514bb5;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cl-pdf-download:active {
+  background: #f0efff;
+}
+
+.cl-pdf-preparing {
+  color: #77788b;
+  font-size: 12px;
+}
+
+.cl-pdf-preview iframe {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: clamp(480px, 68vh, 1100px);
+  min-height: 480px;
+  border: 1px solid #dedfeb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+/* Tablet and narrow browser windows */
+@media (max-width: 900px) {
+  .cl-pdf-preview {
+    height: auto;
+    min-height: 65vh;
+    overflow: visible;
+    padding: 9px;
+  }
+
+  .cl-pdf-preview iframe {
+    flex: none;
+    height: 68vh;
+    min-height: 520px;
+  }
+}
+
+/* Android and iPhone */
+@media (max-width: 600px) {
+  .cl-pdf-preview {
+    width: 100%;
+    min-width: 0;
+    min-height: 60vh;
+    padding: 7px;
+    gap: 9px;
+  }
+
+  .cl-pdf-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 11px;
+  }
+
+  .cl-pdf-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .cl-pdf-download {
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 6px;
+    font-size: 11px;
+  }
+
+  .cl-pdf-preview iframe {
+    width: 100%;
+    height: 65vh;
+    min-height: 460px;
+    border-radius: 6px;
+  }
+}
+
+/* Very narrow phones */
+@media (max-width: 360px) {
+  .cl-pdf-preview {
+    padding: 5px;
+  }
+
+  .cl-pdf-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cl-pdf-preview iframe {
+    min-height: 420px;
+  }
+}

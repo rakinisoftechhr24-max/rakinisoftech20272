@@ -42,4 +42,20 @@ monaco.editor.defineTheme("rakini-code", {
   },
 });
 
+if (!monaco.languages.getLanguages().some((language) => language.id === "latex")) {
+  monaco.languages.register({ id: "latex" });
+}
+
+monaco.languages.setMonarchTokensProvider("latex", {
+  tokenizer: {
+    root: [
+      [/%.*$/, "comment"],
+      [/\\[a-zA-Z@]+/, "keyword"],
+      [/\\./, "keyword"],
+      [/[{}[\]]/, "delimiter"],
+      [/\b\d+\b/, "number"],
+    ],
+  },
+});
+
 export default monaco;
