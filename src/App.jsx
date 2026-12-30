@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -13,6 +13,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock3,
+  CodeXml,
   FileCheck2,
   GraduationCap,
   LayoutDashboard,
@@ -41,6 +42,11 @@ import { sampleTeacherResources } from "./digitalLibraryData.js";
 import { liveKitClientConfigured, useAuth } from "./auth.jsx";
 import { liveKitRequest } from "./livekitApi.js";
 
+const CodeLab = lazy(() => import("./CodeLab.jsx"));
+const Results = lazy(() => import("./Results.jsx"));
+const ExamManagement = lazy(() => import("./ExamManagement.jsx"));
+const StudentExams = lazy(() => import("./StudentExams.jsx"));
+
 const navigation = [
   { label: "Workspace", items: [{ name: "Overview", icon: LayoutDashboard }] },
   {
@@ -58,6 +64,8 @@ const navigation = [
     items: [
       { name: "Courses", icon: BookOpen },
       { name: "Examinations", icon: FileCheck2 },
+      { name: "Results", icon: ChartNoAxesCombined },
+      { name: "Code Lab", label: "Programming Language", icon: CodeXml, badge: "NEW" },
       { name: "AI Tutor", icon: Sparkles, badge: "AI" },
     ],
   },
@@ -81,7 +89,9 @@ const roleNavigation = {
       { name: "Lesson Planner", icon: CalendarDays },
       { name: "AI Teacher", icon: Sparkles, badge: "AI" },
       { name: "Assignments", icon: ClipboardList },
+      { name: "Code Lab", label: "Programming Language", icon: CodeXml, badge: "NEW" },
       { name: "Question Papers", icon: FileCheck2 },
+      { name: "Results", icon: ChartNoAxesCombined },
       { name: "Smart Classroom", icon: CalendarDays },
       { name: "Student Analytics", icon: ChartNoAxesCombined },
     ],
@@ -96,6 +106,7 @@ const roleNavigation = {
       { name: "Digital Books", icon: BookOpen },
       { name: "Smart Classroom", icon: CalendarDays },
       { name: "Assignments", icon: ClipboardList },
+      { name: "Code Lab", label: "Programming Language", icon: CodeXml, badge: "NEW" },
       { name: "Exams", icon: FileCheck2 },
       { name: "Results", icon: ChartNoAxesCombined },
       { name: "Attendance", icon: CalendarCheck },
@@ -1821,9 +1832,9 @@ export default function App() {
           {activeNavigation.map((group) => (
             <div className="nav-group" key={group.label}>
               <span className="nav-label">{group.label}</span>
-              {group.items.map(({ name, icon: Icon, badge }) => (
+              {group.items.map(({ name, label, icon: Icon, badge }) => (
                 <button key={name} className={`nav-item${activePage === name ? " nav-active" : ""}`} onClick={() => navigate(name)}>
-                  <Icon size={17} strokeWidth={1.8} /><span>{name}</span>{badge && <span className="ai-badge">{badge}</span>}
+                  <Icon size={17} strokeWidth={1.8} /><span>{label || name}</span>{badge && <span className="ai-badge">{badge}</span>}
                 </button>
               ))}
             </div>
@@ -1853,8 +1864,56 @@ export default function App() {
           </div>
         </header>
 
-        <div className="content-area">
-          {activeRole !== "Admin" && activePage === "Assignments" ? (
+        <div className={`content-area ${activePage === "Code Lab" ? "codelab-content-area" : ""}`}>
+          {activePage === "Examinations" && activeRole === "Admin" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading the examination office…</div>}>
+              <ExamManagement
+                role={activeRole}
+                auth={auth}
+                teacher={currentTeacher}
+                student={currentStudent}
+                classOptions={classOptions}
+                onToast={setToast}
+              />
+            </Suspense>
+          ) : activePage === "Exams" && activeRole === "Student" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading your examinations…</div>}>
+              <StudentExams
+                role={activeRole}
+                auth={auth}
+                teacher={currentTeacher}
+                student={currentStudent}
+                onToast={setToast}
+              />
+            </Suspense>
+          ) : activePage === "Results" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading the results workspace…</div>}>
+              <Results
+                role={activeRole}
+                auth={auth}
+                teacher={currentTeacher}
+                student={currentStudent}
+                teachers={teachers}
+                students={students}
+                classOptions={classOptions}
+                timetableEntries={timetableEntries}
+                courses={courses}
+                onToast={setToast}
+              />
+            </Suspense>
+          ) : activePage === "Code Lab" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading the code editor…</div>}>
+              <CodeLab
+                onToast={setToast}
+                role={activeRole}
+                teacher={currentTeacher}
+                student={currentStudent}
+                students={students}
+                teachers={teachers}
+                auth={auth}
+              />
+            </Suspense>
+          ) : activeRole !== "Admin" && activePage === "Assignments" ? (
             <Assignments key={activeRole} role={activeRole} auth={auth} />
           ) : activeRole === "Student" && activePage === "My Courses" ? (
             <StudentCoursesPage student={currentStudent} courses={courses} students={students} onEnroll={enrollCurrentStudent} />
