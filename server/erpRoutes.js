@@ -37,6 +37,7 @@ import {
   METRICS,
   addEvidence,
   applicableFrameworks,
+  criterionDetail,
   deleteEvidence,
   expiringEvidence,
   getInstitution,
@@ -214,6 +215,11 @@ export function registerErpRoutes(app, { resolveIdentity, rateLimit }) {
   app.get("/api/erp/accreditation/readiness", route(async (identity, req) => {
     requireErp(identity, "erp.accreditation.read");
     return { readiness: await readiness(identity, req.query.framework || "naac") };
+  }));
+
+  app.get("/api/erp/accreditation/criteria", route(async (identity, req) => {
+    requireErp(identity, "erp.accreditation.read");
+    return { detail: await criterionDetail(identity, req.query.framework || "naac", req.query.criterion || "") };
   }));
 
   app.get("/api/erp/accreditation/checklist", route(async (identity, req) => {

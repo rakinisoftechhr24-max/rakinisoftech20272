@@ -310,3 +310,31 @@ route answers 503 `no_voice_provider` and the browser voice is used instead.
 - `npm run test:erp` covers the ERP endpoints, the administrator assistant, report
   exports, role scoping and the document/practice pipeline. It is API-only and runs
   inside `npm run test:all`, so it needs no browser.
+- Teaching levels are not one template with more text. `simple` compacts the
+  beginner lesson (headings dropped, filler sentences cut), `research` uses the
+  plan in `server/ai/teaching/research.js`, and `advanced`/`professional` use
+  `applied.js`. Adding a level means adding a section plan and an entry in the
+  expected-keys map in `server/ai/teaching/concept.js`, otherwise the structure
+  check silently passes with the old plan.
+- Research lessons must never invent a citation. There is no publication database
+  behind this build, so the references section states that none are recorded and
+  the hypotheses section labels itself as proposed work, not findings.
+  `npm run test:levels` asserts that no `doi:`, `et al.` or link appears in any
+  level's text.
+- Speech speed is passed to edge-tts as `--rate=-25%`. The `--rate -25%` form fails
+  because the CLI reads the value as a flag; the `=` form is required for any
+  negative rate.
+- Voice coverage is reported per language by `voiceCoverage()` with `keyFree` and
+  `browserFallback` flags. Punjabi has no key-free server voice, so the client is
+  told to use the device voice instead of being left to guess from an error.
+- Report exports are stamped with their approval state (`DRAFT`/`APPROVED`, plus a
+  stale-approval warning when the data changed after approval) in XLSX, PDF and
+  DOCX, and returned in the `X-Report-Status` header for CSV and every download.
+  An approval is keyed to a fingerprint of the report rows, so new records make it
+  stale without anyone revoking it by hand.
+- University/board formats live in `server/ai/admin/templates.js`. Each template
+  names the fields this system cannot supply (`dataGaps`); the export prints them
+  instead of leaving blank cells that read as zero.
+- `GET /api/erp/accreditation/criteria` gives the IQAC view: per criterion, the
+  available metrics, the missing ones, validated/pending document counts, a
+  suggested owner and the open actions. Owners are suggestions, not assignments.

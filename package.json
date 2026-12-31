@@ -19,7 +19,8 @@
     "test:ai": "node scripts/e2e-ai.mjs",
     "test:ai:unit": "node scripts/test-ai-unit.mjs",
     "test:ai:db": "node scripts/test-ai-db.mjs",
-    "migrate:store": "node scripts/migrate-store.mjs"
+    "migrate:store": "node scripts/migrate-store.mjs",
+    "test:levels": "node scripts/e2e-ai-levels.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

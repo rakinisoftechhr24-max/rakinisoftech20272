@@ -96,6 +96,8 @@ export function createAiApi({ role, teacher, student, auth }) {
     practicePaper: (id) => request(`/practice/${id}`),
     deletePractice: (id) => request(`/practice/${id}`, { method: "DELETE" }),
     generatePractice: (body) => request("/practice", { method: "POST", body: JSON.stringify(body) }),
+    regeneratePractice: (id, body = {}) => request(`/practice/${id}/regenerate`, { method: "POST", body: JSON.stringify(body) }),
+    practiceAnalytics: () => request("/practice/analytics"),
     submitPractice: (id, body) => request(`/practice/${id}/attempt`, { method: "POST", body: JSON.stringify(body) }),
 
     adminAssistant: {
@@ -103,13 +105,22 @@ export function createAiApi({ role, teacher, student, auth }) {
       ask: (body) => request("/admin/assistant", { method: "POST", body: JSON.stringify(body) }),
       run: (body) => request("/admin/assistant/report", { method: "POST", body: JSON.stringify(body) }),
       reports: () => request("/admin/reports"),
-      async downloadReport(id, format) {
-        const response = await fetch(`${BASE}/admin/reports/${id}.${format}`, { headers: headers() });
+      status: (id, { template = "" } = {}) => request(`/admin/reports/${id}/status${template ? `?template=${encodeURIComponent(template)}` : ""}`),
+      templates: () => request("/admin/templates"),
+      saveTemplate: (id, body) => request(`/admin/templates/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+      approvals: () => request("/admin/approvals"),
+      approve: (id, body) => request(`/admin/reports/${id}/approve`, { method: "POST", body: JSON.stringify(body) }),
+      revokeApproval: (id, body) => request(`/admin/reports/${id}/approval/revoke`, { method: "POST", body: JSON.stringify(body) }),
+      async downloadReport(id, format, { template = "", params = {} } = {}) {
+        const query = new URLSearchParams(params);
+        if (template) query.set("template", template);
+        const suffix = query.toString() ? `?${query.toString()}` : "";
+        const response = await fetch(`${BASE}/admin/reports/${id}.${format}${suffix}`, { headers: headers() });
         if (!response.ok) {
           const payload = await response.json().catch(() => ({}));
           throw new Error(payload.error || "The export failed.");
         }
-        return response.blob();
+        return { blob: await response.blob(), status: response.headers.get("X-Report-Status") || "" };
       },
     },
 
@@ -117,6 +128,7 @@ export function createAiApi({ role, teacher, student, auth }) {
       overview: () => erpRequest("/overview"),
       readiness: (framework = "naac") => erpRequest(`/accreditation/readiness?framework=${framework}`),
       checklist: (framework = "naac", kind = "aqar") => erpRequest(`/accreditation/checklist?framework=${framework}&kind=${kind}`),
+      criteria: (framework = "naac", criterion = "") => erpRequest(`/accreditation/criteria?framework=${framework}${criterion ? `&criterion=${encodeURIComponent(criterion)}` : ""}`),
       institution: () => erpRequest("/institution"),
       saveInstitution: (body) => erpRequest("/institution", { method: "PUT", body: JSON.stringify(body) }),
       evidence: () => erpRequest("/evidence"),

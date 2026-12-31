@@ -5,6 +5,9 @@ import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import { runAdminTool } from "./assistant.js";
 import { money } from "./tools.js";
+import { buildDocx } from "./docx.js";
+import { approvalStatus, fingerprintReport } from "./approvals.js";
+import { getInstitution } from "../accreditation.js";
 
 export const REPORTS = [
   { id: "admissions-pending", label: "Pending admissions", tool: "admissions.pending", capability: "erp.admissions.read" },
@@ -39,7 +42,25 @@ function cellText(value, column) {
   return String(value);
 }
 
-export async function buildReport(identity, reportId, params = {}) {
+// The academic year starts in June, so a report generated in January belongs to the
+// year that began the previous June.
+function academicYearLabel(now = new Date()) {
+  const start = now.getMonth() >= 5 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${start}-${String(start + 1).slice(2)}`;
+}
+
+// `verified` counts are only reported when the rows carry the flag; a report whose
+// rows have no verification field says "not tracked" instead of implying zero.
+function verificationCounts(rows) {
+  const flagged = rows.filter((row) => typeof row.verified === "boolean");
+  if (!flagged.length) return { verified: null, unverified: null };
+  return {
+    verified: flagged.filter((row) => row.verified).length,
+    unverified: flagged.filter((row) => !row.verified).length,
+  };
+}
+
+export async function buildReport(identity, reportId, params = {}, { template = null } = {}) {
   const report = reportById(reportId);
   if (!report) {
     const error = new Error(`Unknown report "${reportId}".`);
@@ -47,11 +68,13 @@ export async function buildReport(identity, reportId, params = {}) {
     throw error;
   }
   const { tool, result } = await runAdminTool(identity, report.tool, params);
-  return {
+  const institution = await getInstitution(identity).catch(() => null);
+  const built = {
     id: report.id,
     label: report.label,
     tool,
-    title: result.title,
+    title: template?.title || result.title,
+    subtitle: template?.subtitle || "",
     columns: result.columns,
     rows: result.rows,
     totals: result.totals || {},
@@ -59,6 +82,75 @@ export async function buildReport(identity, reportId, params = {}) {
     generatedAt: new Date().toISOString(),
     source: "Rakini ERP records",
   };
+  const fingerprint = fingerprintReport(built);
+  built.meta = {
+    institution: institution?.name || "Institution name not set",
+    institutionType: institution?.type || "",
+    affiliation: institution?.university || institution?.board || "",
+    period: String(params.period || (/^\d{4}-\d{2}$/.test(String(institution?.academicYear || "")) ? institution.academicYear : academicYearLabel())),
+    framework: template?.framework || "institution",
+    template: template ? { id: template.id, label: template.label } : null,
+    source: built.source,
+    generatedAt: built.generatedAt,
+    rows: built.rows.length,
+    ...verificationCounts(built.rows),
+    missing: template?.dataGaps || [],
+    signatories: template?.signatories || ["Principal"],
+    fingerprint,
+    approval: await approvalStatus(identity.collegeId, report.id, fingerprint),
+    disclaimer: "Generated from Rakini ERP records. Verify against the source register before submission.",
+  };
+  return built;
+}
+
+export function statusLine(report) {
+  const approval = report.meta?.approval;
+  if (!approval) return "STATUS: DRAFT — not approved";
+  if (approval.status === "approved" && !approval.stale) {
+    return `STATUS: APPROVED by ${approval.approvedByName || approval.approvedBy} on ${String(approval.approvedAt).slice(0, 10)}`;
+  }
+  if (approval.status === "approved" && approval.stale) {
+    return "STATUS: DRAFT — the data changed after approval, so approval must be renewed";
+  }
+  return "STATUS: DRAFT — not approved";
+}
+
+export function metaLines(report) {
+  const meta = report.meta || {};
+  const lines = [
+    statusLine(report),
+    `Institution: ${meta.institution || "not set"}${meta.affiliation ? ` (${meta.affiliation})` : ""}`,
+    `Period: ${meta.period || "not set"} · Framework: ${meta.framework || "institution"}`,
+    `Source: ${report.source} · Generated: ${report.generatedAt}`,
+    `Rows: ${report.rows.length} · Verified: ${meta.verified === null ? "not tracked in these records" : `${meta.verified} verified, ${meta.unverified} unverified`}`,
+  ];
+  if (report.meta?.template) lines.push(`Template: ${report.meta.template.label}`);
+  if (report.meta?.missing?.length) lines.push(`Missing information: ${report.meta.missing.join("; ")}`);
+  lines.push(report.meta?.disclaimer || "");
+  return lines.filter(Boolean);
+}
+
+export async function reportToDocx(report) {
+  return buildDocx({
+    title: report.title,
+    subtitle: report.subtitle || report.meta?.template?.label || "",
+    metaLines: metaLines(report),
+    sections: [
+      {
+        heading: "Data",
+        columns: report.columns,
+        rows: report.rows,
+      },
+      {
+        heading: "Totals",
+        lines: Object.keys(report.totals || {}).length ? [JSON.stringify(report.totals, null, 2)] : ["No totals for this report."],
+      },
+      {
+        heading: "Signatories",
+        lines: (report.meta?.signatories || []).map((role) => `${role}: ______________________`),
+      },
+    ],
+  });
 }
 
 export function reportToCsv(report) {
@@ -80,6 +172,7 @@ export function reportToXlsx(report) {
   }));
   const sheet = XLSX.utils.aoa_to_sheet([
     [report.title],
+    [statusLine(report)],
     [`Source: ${report.source}`, `Generated: ${report.generatedAt}`],
     [],
     header,
@@ -106,7 +199,9 @@ export function reportToPdf(report) {
   };
 
   line(report.title, 15, true);
+  line(statusLine(report), 9, true);
   line(`Source: ${report.source} · Generated: ${report.generatedAt}`, 8);
+  if (report.meta?.institution) line(`Institution: ${report.meta.institution} · Period: ${report.meta.period}`, 8);
   y += 6;
 
   const drawHeader = () => {

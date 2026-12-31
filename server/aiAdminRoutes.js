@@ -3,9 +3,11 @@
 // audit trail as the rest of `/api/ai`.
 import express from "express";
 import { recordAudit, requireCapability } from "./ai/security.js";
-import { canErp, institutionalRoleOf } from "./ai/erpAccess.js";
+import { canErp, institutionalRoleOf, requireConfirmation, requireErp } from "./ai/erpAccess.js";
 import { answerAdminQuestion, runAdminTool, toolsFor } from "./ai/admin/assistant.js";
-import { REPORTS, buildReport, reportById, reportToCsv, reportToPdf, reportToXlsx } from "./ai/admin/reports.js";
+import { REPORTS, buildReport, reportById, reportToCsv, reportToDocx, reportToPdf, reportToXlsx, statusLine } from "./ai/admin/reports.js";
+import { approveReport, listApprovals, revokeApproval } from "./ai/admin/approvals.js";
+import { listTemplates, resolveTemplate, saveTemplate } from "./ai/admin/templates.js";
 import { buildConceptLesson, conceptCatalogue } from "./ai/teaching/concept.js";
 import { TEACHING_LEVELS, levelSummary } from "./ai/levels.js";
 import { LANGS } from "./ai/lang/catalog.js";
@@ -17,6 +19,8 @@ import {
   generatePracticePaper,
   getPracticePaper,
   listPracticePapers,
+  practiceAnalytics,
+  regeneratePracticePaper,
   submitPracticeAttempt,
 } from "./ai/practice/generate.js";
 import { getDocument } from "./ai/rag.js";
@@ -26,6 +30,7 @@ const CONTENT_TYPES = {
   csv: "text/csv; charset=utf-8",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 };
 
 export function registerAdminRoutes(app, { route }) {
@@ -35,6 +40,7 @@ export function registerAdminRoutes(app, { route }) {
       const payload = await handler(identity, req);
       res.setHeader("Content-Type", payload.contentType);
       res.setHeader("Content-Disposition", `attachment; filename="${payload.fileName}"`);
+      if (payload.status) res.setHeader("X-Report-Status", payload.status.replace(/[^\x20-\x7E]/g, "-"));
       return res.send(payload.buffer);
     } catch (error) {
       return res.status(error.statusCode || 500).json({ error: error.message || "The export failed." });
@@ -107,6 +113,62 @@ export function registerAdminRoutes(app, { route }) {
     formats: Object.keys(CONTENT_TYPES),
   })));
 
+  app.get("/api/ai/admin/templates", route(async (identity) => {
+    requireCapability(identity, "ai.chat");
+    return { templates: await listTemplates(identity), canEdit: canErp(identity, "erp.templates.write") };
+  }));
+
+  app.put("/api/ai/admin/templates/:id", route(async (identity, req) => {
+    requireErp(identity, "erp.templates.write");
+    requireConfirmation(req.body, "change this reporting template");
+    return { template: await saveTemplate(identity, req.params.id, req.body || {}) };
+  }));
+
+  app.get("/api/ai/admin/approvals", route(async (identity) => {
+    requireErp(identity, "erp.reports.export");
+    return { approvals: await listApprovals(identity), canApprove: canErp(identity, "erp.reports.approve") };
+  }));
+
+  app.post("/api/ai/admin/reports/:id/approve", route(async (identity, req) => {
+    requireErp(identity, "erp.reports.approve");
+    requireConfirmation(req.body, "approve this report");
+    const report = reportById(req.params.id);
+    if (!report) {
+      const error = new Error(`Unknown report "${req.params.id}".`);
+      error.statusCode = 404;
+      throw error;
+    }
+    const built = await buildReport(identity, report.id, req.body?.params || {});
+    const approval = await approveReport(identity, report.id, {
+      fingerprint: built.meta.fingerprint,
+      note: req.body?.note || "",
+    });
+    return { approval, report: { id: report.id, rows: built.rows.length, fingerprint: built.meta.fingerprint } };
+  }));
+
+  app.post("/api/ai/admin/reports/:id/approval/revoke", route(async (identity, req) => {
+    requireErp(identity, "erp.reports.approve");
+    requireConfirmation(req.body, "withdraw this approval");
+    return { approval: await revokeApproval(identity, req.params.id, { note: req.body?.note || "" }) };
+  }));
+
+  app.get("/api/ai/admin/reports/:id/status", route(async (identity, req) => {
+    const report = reportById(req.params.id);
+    if (!report) {
+      const error = new Error(`Unknown report "${req.params.id}".`);
+      error.statusCode = 404;
+      throw error;
+    }
+    if (!canErp(identity, report.capability) || !canErp(identity, "erp.reports.export")) {
+      const error = new Error("Your role does not permit this report.");
+      error.statusCode = 403;
+      throw error;
+    }
+    const template = req.query.template ? await resolveTemplate(identity, String(req.query.template)) : null;
+    const built = await buildReport(identity, report.id, req.query, { template });
+    return { id: report.id, label: report.label, status: statusLine(built), meta: built.meta, rows: built.rows.length };
+  }));
+
   app.get("/api/ai/admin/reports/:id.:format", fileRoute(async (identity, req) => {
     const report = reportById(req.params.id);
     if (!report) {
@@ -119,18 +181,31 @@ export function registerAdminRoutes(app, { route }) {
       error.statusCode = 403;
       throw error;
     }
-    const built = await buildReport(identity, report.id, req.query);
-    const format = String(req.params.format || "csv").toLowerCase();
-    if (!CONTENT_TYPES[format]) {
-      const error = new Error("Export as csv, xlsx or pdf.");
+    const template = req.query.template ? await resolveTemplate(identity, String(req.query.template)) : null;
+    if (template && template.report !== report.id) {
+      const error = new Error(`Template "${template.id}" is for report "${template.report}", not "${report.id}".`);
       error.statusCode = 422;
       throw error;
     }
-    const buffer = format === "xlsx" ? reportToXlsx(built) : format === "pdf" ? reportToPdf(built) : Buffer.from(reportToCsv(built), "utf8");
-    await recordAudit(identity, "admin_report_export", `${report.label} (${format})`);
+    const built = await buildReport(identity, report.id, req.query, { template });
+    const format = String(req.params.format || "csv").toLowerCase();
+    if (!CONTENT_TYPES[format]) {
+      const error = new Error(`Export as ${Object.keys(CONTENT_TYPES).join(", ")}.`);
+      error.statusCode = 422;
+      throw error;
+    }
+    const buffer = format === "xlsx"
+      ? reportToXlsx(built)
+      : format === "pdf"
+        ? reportToPdf(built)
+        : format === "docx"
+          ? await reportToDocx(built)
+          : Buffer.from(reportToCsv(built), "utf8");
+    await recordAudit(identity, "admin_report_export", `${report.label} (${format}${template ? `, template ${template.id}` : ""})`);
     return {
       contentType: CONTENT_TYPES[format],
-      fileName: `${report.id}.${format}`,
+      fileName: `${template ? `${template.id}-` : ""}${report.id}.${format}`,
+      status: statusLine(built),
       buffer,
     };
   }));
@@ -194,6 +269,11 @@ export function registerAdminRoutes(app, { route }) {
     return { paper, chapters };
   }));
 
+  app.get("/api/ai/practice/analytics", route(async (identity) => {
+    requireCapability(identity, "ai.chat");
+    return practiceAnalytics(identity);
+  }));
+
   app.get("/api/ai/practice/:id", route(async (identity, req) => {
     requireCapability(identity, "ai.chat");
     return { paper: await getPracticePaper(identity, req.params.id) };
@@ -202,6 +282,13 @@ export function registerAdminRoutes(app, { route }) {
   app.delete("/api/ai/practice/:id", route(async (identity, req) => {
     requireCapability(identity, "ai.chat");
     return deletePracticePaper(identity, req.params.id);
+  }));
+
+  app.post("/api/ai/practice/:id/regenerate", route(async (identity, req) => {
+    requireCapability(identity, "ai.chat");
+    const { paper, chapters } = await regeneratePracticePaper(identity, req.params.id, req.body || {});
+    await recordAudit(identity, "practice_regenerated", `${paper.documentTitle}: ${paper.items.length} items from ${paper.regeneratedFrom}`);
+    return { paper, chapters };
   }));
 
   app.post("/api/ai/practice/:id/attempt", route(async (identity, req) => {

@@ -508,6 +508,79 @@ export async function readiness(identity, frameworkId = "naac") {
   };
 }
 
+// Criterion-level detail for an IQAC review meeting: what the framework asks for,
+// what the register supplies, which documents are validated, who is expected to own
+// the criterion, and the actions still open. Owners are suggestions, not assignments.
+const NAAC_OWNERS = {
+  "1": "Curriculum committee",
+  "2": "Academic office",
+  "3": "Research cell",
+  "4": "Infrastructure committee",
+  "5": "Student support office",
+  "6": "Governance and HR",
+  "7": "Equity and inclusion committee",
+};
+
+export async function criterionDetail(identity, frameworkId = "naac", criterionId = "") {
+  const framework = frameworkById(frameworkId);
+  if (!framework) {
+    const error = new Error(`Unknown framework "${frameworkId}".`);
+    error.statusCode = 404;
+    throw error;
+  }
+  const base = await readiness(identity, framework.id);
+  const criteria = framework.criteria
+    .filter((criterion) => !criterionId || String(criterion.id) === String(criterionId))
+    .map((criterion) => {
+      const metrics = base.metrics.filter((row) => String(row.criterion) === String(criterion.id));
+      const summary = base.criteria.find((row) => String(row.id) === String(criterion.id));
+      const documents = metrics.flatMap((metric) => (metric.evidence || []).map((document) => ({
+        ...document,
+        metricId: metric.id,
+        metricTitle: metric.title,
+      })));
+      const available = metrics
+        .filter((metric) => metric.value !== null && metric.value !== undefined)
+        .map((metric) => ({ id: metric.id, title: metric.title, value: metric.value, detail: metric.detail }));
+      const missing = metrics
+        .filter((metric) => metric.value === null || metric.value === undefined)
+        .map((metric) => ({ id: metric.id, title: metric.title, required: metric.required, evidenceRequired: metric.evidenceRequired }));
+      return {
+        id: criterion.id,
+        title: criterion.title,
+        asks: criterion.asks,
+        owner: NAAC_OWNERS[String(criterion.id)] || "Assign in IQAC",
+        ownerIsSuggestion: true,
+        metrics: metrics.length,
+        status: !metrics.length ? "no-metrics" : summary?.missing === metrics.length ? "missing" : summary?.ready === metrics.length ? "ready" : "partial",
+        available,
+        missing,
+        documents: documents.map((document) => ({
+          id: document.id,
+          title: document.title,
+          metricId: document.metricId,
+          status: document.status,
+          academicYear: document.academicYear,
+          validatedBy: document.validatedBy || null,
+          validatedAt: document.validatedAt || null,
+        })),
+        verification: {
+          validated: documents.filter((document) => document.status === "validated").length,
+          pending: documents.filter((document) => document.status === "pending").length,
+          rejected: documents.filter((document) => document.status === "rejected").length,
+        },
+        pendingActions: summary?.pendingActions || [],
+      };
+    });
+  return {
+    framework: base.framework,
+    criteria,
+    score: base.score,
+    generatedAt: now(),
+    disclaimer: "Owners are suggested functions, not assignments. Missing items are what this system cannot derive; they are not zero values.",
+  };
+}
+
 // AQAR and SSR preparation are checklists of what the framework asks for plus the
 // data this system already holds; the narrative itself stays with the institution.
 export async function preparationChecklist(identity, frameworkId = "naac", kind = "aqar") {

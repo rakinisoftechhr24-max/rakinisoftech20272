@@ -536,6 +536,81 @@ export async function getPracticePaper(identity, paperId) {
   return paper;
 }
 
+// Regeneration keeps the document, scope, chapter, formats and difficulty, and takes
+// a new seed so the paper is genuinely different rather than a relabelled copy.
+export async function regeneratePracticePaper(identity, paperId, body = {}) {
+  const previous = await getPracticePaper(identity, paperId);
+  const { paper, chapters } = await generatePracticePaper(identity, {
+    documentId: previous.documentId,
+    scope: previous.scope,
+    chapter: previous.chapter || "",
+    pages: previous.pages || [],
+    formats: (previous.items || []).map((item) => item.format).filter((format, index, list) => list.indexOf(format) === index),
+    difficulty: previous.difficulty,
+    count: previous.items?.length || 10,
+    seed: Number(body.seed) || Math.floor(Math.random() * 1e9),
+    regenerate: true,
+  });
+  await mutate((data) => {
+    const stored = (data.practice || []).find((entry) => entry.id === paper.id);
+    if (stored) stored.regeneratedFrom = previous.id;
+  });
+  return { paper: { ...paper, regeneratedFrom: previous.id }, chapters };
+}
+
+// Performance per document and per chapter, from the attempts the student has
+// actually submitted. Attempts live in the shared progress log, so only rows of
+// kind "practice-paper" are read here; nothing is estimated.
+export async function practiceAnalytics(identity) {
+  const data = await read((snapshot) => ({
+    papers: (snapshot.practice || []).filter((paper) => paper.collegeId === identity.collegeId && paper.userId === identity.userId),
+    attempts: (snapshot.progress || []).filter((row) => row.kind === "practice-paper" && row.collegeId === identity.collegeId && row.userId === identity.userId),
+  }));
+  const byPaper = new Map();
+  for (const attempt of data.attempts) {
+    const paperId = attempt.detail?.paperId;
+    if (!paperId) continue;
+    const list = byPaper.get(paperId) || [];
+    list.push(attempt);
+    byPaper.set(paperId, list);
+  }
+  const documents = new Map();
+  const weak = new Map();
+  for (const paper of data.papers) {
+    const attempts = byPaper.get(paper.id) || [];
+    const entry = documents.get(paper.documentId) || {
+      documentId: paper.documentId,
+      documentTitle: paper.documentTitle,
+      papers: 0,
+      attempts: 0,
+      totalPercentage: 0,
+      weakTopics: new Set(),
+    };
+    entry.papers += 1;
+    for (const attempt of attempts) {
+      entry.attempts += 1;
+      entry.totalPercentage += Number(attempt.score) || 0;
+      for (const topic of attempt.detail?.weakTopics || []) {
+        entry.weakTopics.add(topic);
+        weak.set(topic, (weak.get(topic) || 0) + 1);
+      }
+    }
+    documents.set(paper.documentId, entry);
+  }
+  return {
+    documents: [...documents.values()].map((entry) => ({
+      documentId: entry.documentId,
+      documentTitle: entry.documentTitle,
+      papers: entry.papers,
+      attempts: entry.attempts,
+      average: entry.attempts ? Math.round(entry.totalPercentage / entry.attempts) : null,
+      weakTopics: [...entry.weakTopics],
+    })),
+    weakTopics: [...weak.entries()].map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count),
+    attempts: data.attempts.length,
+  };
+}
+
 export async function deletePracticePaper(identity, paperId) {
   const removed = await mutate((data) => {
     const before = (data.practice || []).length;

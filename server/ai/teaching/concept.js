@@ -8,7 +8,9 @@ import { quizItems } from "../quizBank.js";
 import { frames } from "../lang/frames.js";
 import { langInfo, isLang } from "../lang/catalog.js";
 import { answerIn } from "../lang/teaching.js";
-import { teachingLevel, levelPrompt, checkStructure } from "../levels.js";
+import { teachingLevel, levelPrompt } from "../levels.js";
+import { researchLesson, researchFrames } from "./research.js";
+import { appliedLesson, appliedKeys, appliedHeadings } from "./applied.js";
 import { conceptDiagram } from "../diagrams.js";
 import { chatComplete } from "../providers.js";
 import { configuredSync } from "../model/index.js";
@@ -79,7 +81,41 @@ function depthFor(level) {
   return LEVEL_DEPTH[level?.id] || LEVEL_DEPTH.intermediate;
 }
 
+// Simple keeps five short sections. Adding the twelve-section sequence here would
+// make "simple" the longest lesson on the page, which is the opposite of the level.
+function simpleLesson({ subject, topic, language, knowledge }) {
+  const titles = sectionTitles(language);
+  const f = frames(language);
+  const sections = [];
+  const gaps = [];
+  const add = (key, body, source = "knowledge") => sections.push({ key, title: titles[key], body: String(body).trim(), source });
+
+  add("introduction", knowledge
+    ? knowledge.summary.split(/(?<=[.!?])\s+/).slice(0, 2).join(" ")
+    : "_No verified entry for this concept is stored yet._", knowledge ? "knowledge" : "gap");
+  if (!knowledge) gaps.push("a verified entry for this concept");
+
+  const definition = (knowledge?.definitions || [])[0];
+  add("definitions", definition ? `- ${definition}` : "_No stored definition yet._", definition ? "knowledge" : "gap");
+
+  const example = knowledge?.worked
+    ? `**${f.example}** ${knowledge.worked.problem}\n\n**${f.answer}** ${knowledge.worked.answer}`
+    : "_No worked example is stored yet._";
+  add("examples", example, knowledge?.worked ? "knowledge" : "gap");
+
+  const practice = quizItems({ subject, topic, count: 1 });
+  add("practice", practice.length ? `${practice[0].prompt}` : "_No practice item is stored yet._", practice.length ? "quiz-bank" : "gap");
+
+  add("summary", knowledge ? `- ${knowledge.summary.split(/(?<=[.!?])\s+/)[0]}` : "_Nothing verified to summarise yet._", knowledge ? "knowledge" : "gap");
+
+  return { sections, gaps };
+}
+
 function offlineLesson({ subject, topic, level, language, knowledge }) {
+  if (level?.id === "research") return researchLesson({ subject, topic, knowledge, language, level });
+  if (level?.id === "simple") return simpleLesson({ subject, topic, language, knowledge });
+  if (level?.id === "advanced" || level?.id === "professional") return appliedLesson({ subject, topic, knowledge, language, level });
+
   const titles = sectionTitles(language);
   const f = frames(language);
   const depth = depthFor(level);
@@ -194,9 +230,28 @@ function renderLesson({ level, language, sections, meta }) {
   return lines.join("\n");
 }
 
+const RESEARCH_KEYS = ["question", "established", "methods", "limitations", "gaps", "directions", "hypotheses", "assessment", "references"];
+
+function sectionPlan(level, language) {
+  if (level?.id === "research") {
+    const f = researchFrames(language);
+    return RESEARCH_KEYS.map((key) => `${key}: ${f[key]}`);
+  }
+  if (level?.id === "advanced" || level?.id === "professional") {
+    const keys = appliedKeys(level.id);
+    const titles = appliedHeadings(level.id, language);
+    return keys.map((key, index) => `${key}: ${titles[index]}`);
+  }
+  const titles = sectionTitles(language);
+  return CONCEPT_SECTIONS.map((key) => `${key}: ${titles[key]}`);
+}
+
 async function modelLesson({ subject, topic, question, level, language, knowledge }) {
   const titles = sectionTitles(language);
-  const plan = CONCEPT_SECTIONS.map((key) => `${key}: ${titles[key]}`).join("\n");
+  const applied = level?.id === "advanced" || level?.id === "professional";
+  const keys = level?.id === "research" ? RESEARCH_KEYS : applied ? appliedKeys(level.id) : CONCEPT_SECTIONS;
+  const plan = sectionPlan(level, language).join("\n");
+  const shape = keys.map((key) => `"${key}":"..."`).join(",");
   const { content } = await chatComplete([
     {
       role: "system",
@@ -204,8 +259,11 @@ async function modelLesson({ subject, topic, question, level, language, knowledg
         `You are a ${subject} teacher writing a complete lesson in ${langInfo(language).label}.`,
         levelPrompt(level),
         "Return JSON only, no prose and no code fence:",
-        '{"title":"...","sections":{"introduction":"...","objectives":"...","definitions":"...","concepts":"...","steps":"...","examples":"...","applications":"...","visual":"...","practice":"...","assessment":"...","summary":"...","further":"..."}}',
-        "Every one of the twelve section keys must be present and non-empty.",
+        `{"title":"...","sections":{${shape}}}`,
+        `Every one of the ${keys.length} section keys must be present and non-empty.`,
+        level?.id === "research"
+          ? "Separate established findings from hypotheses. Never invent a paper, author, journal, DOI or statistic; if no source is recorded, say so in the references section."
+          : "",
         "Write each section in the requested language; keep formulas, code, variable names and citations unchanged.",
         "Never invent a book, author, DOI or statistic. If you do not know a source, say so inside the section.",
         knowledge
@@ -220,10 +278,17 @@ async function modelLesson({ subject, topic, question, level, language, knowledg
   const match = String(content || "").match(/\{[\s\S]*\}/);
   if (!match) return null;
   const parsed = JSON.parse(match[0]);
-  const sections = CONCEPT_SECTIONS
-    .map((key) => ({ key, title: titles[key], body: String(parsed?.sections?.[key] || "").trim(), source: "model" }))
+  const researchTitles = researchFrames(language);
+  const appliedTitles = applied ? appliedHeadings(level.id, language) : [];
+  const titleFor = (key, index) => {
+    if (level?.id === "research") return researchTitles[key];
+    if (applied) return appliedTitles[index];
+    return titles[key];
+  };
+  const sections = keys
+    .map((key, index) => ({ key, title: titleFor(key, index), body: String(parsed?.sections?.[key] || "").trim(), source: "model" }))
     .filter((section) => section.body);
-  if (sections.length < CONCEPT_SECTIONS.length) return null;
+  if (sections.length < keys.length) return null;
   return { title: String(parsed.title || knowledge?.title || topic || "Lesson").slice(0, 160), sections };
 }
 
@@ -255,7 +320,21 @@ export async function buildConceptLesson({ subject = "general", topic = "", ques
     }
   }
 
-  const joined = sections.map((section) => `${section.title}\n${section.body}`).join("\n\n");
+  const expectedKeys = level.id === "simple"
+    ? ["introduction", "definitions", "examples", "practice", "summary"]
+    : level.id === "research"
+      ? RESEARCH_KEYS
+      : level.id === "advanced" || level.id === "professional"
+        ? appliedKeys(level.id)
+        : CONCEPT_SECTIONS;
+  const presentKeys = new Set(sections.filter((section) => section.body).map((section) => section.key));
+  const missingKeys = expectedKeys.filter((key) => !presentKeys.has(key));
+  const structure = {
+    ok: missingKeys.length === 0,
+    missing: missingKeys,
+    words: sections.reduce((total, section) => total + section.body.split(/\s+/).filter(Boolean).length, 0),
+    checkedAgainst: `${level.id} section plan`,
+  };
   const meta = {
     title,
     subject,
@@ -269,7 +348,7 @@ export async function buildConceptLesson({ subject = "general", topic = "", ques
     note,
     generatedAt: new Date().toISOString(),
     sections: sections.map((section) => ({ key: section.key, title: section.title, source: section.source })),
-    structure: checkStructure(joined, level),
+    structure,
     hasKnowledge: Boolean(knowledge),
   };
   return { lesson: renderLesson({ level, language: lang, sections, meta }), sections, meta };

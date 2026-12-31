@@ -4,6 +4,8 @@
 // the assistant's answers, report exports, role scoping and document practice
 // generation. API only, so it runs without a browser:
 //   rm -rf server/data && npm run test:erp
+import JSZip from "jszip";
+
 const API = process.env.API_ORIGIN || "http://localhost:8787";
 const COLLEGE = "erp-test-college";
 const stamp = Date.now().toString().slice(-5);
@@ -228,6 +230,51 @@ async function main() {
   const answers = Object.fromEntries((paper.data?.paper?.items || []).map((item) => [item.id, item.answer || item.modelAnswer || "answer"]));
   const attempt = await call("POST", `/api/ai/practice/${paper.data?.paper?.id}/attempt`, { body: { answers } });
   check("practice attempt is marked", attempt.status === 200 && typeof attempt.data?.attempt?.percentage === "number", JSON.stringify(attempt.data).slice(0, 200));
+
+  console.log("\nReporting templates, approval and criterion detail");
+  const templates = await call("GET", "/api/ai/admin/templates");
+  check("templates are listed", templates.status === 200 && (templates.data?.templates?.length || 0) >= 8, JSON.stringify(templates.data).slice(0, 200));
+  const universityTemplate = (templates.data?.templates || []).find((entry) => entry.id === "university-enrolment");
+  check("university template declares the fields it cannot supply", Boolean(universityTemplate?.dataGaps?.length), JSON.stringify(universityTemplate).slice(0, 200));
+
+  const templateEdit = await call("PUT", "/api/ai/admin/templates/university-enrolment", { body: { title: "Enrolment return (edited)" } });
+  check("template edit needs CONFIRM", templateEdit.status === 428, JSON.stringify(templateEdit.data).slice(0, 160));
+  const savedTemplate = await call("PUT", "/api/ai/admin/templates/university-enrolment", {
+    body: { confirm: "CONFIRM", title: "Enrolment return (edited)", signatories: ["Principal", "Registrar"] },
+  });
+  check("template edit is saved", savedTemplate.status === 200 && savedTemplate.data?.template?.title === "Enrolment return (edited)", JSON.stringify(savedTemplate.data).slice(0, 200));
+
+  const principal = { "x-rakini-institutional-role": "principal" };
+  const approveWithoutConfirm = await call("POST", "/api/ai/admin/reports/students-stats/approve", { body: {}, extra: principal });
+  check("approval needs CONFIRM", approveWithoutConfirm.status === 428, JSON.stringify(approveWithoutConfirm.data).slice(0, 160));
+  const approved = await call("POST", "/api/ai/admin/reports/students-stats/approve", {
+    body: { confirm: "CONFIRM", note: "IQAC review" },
+    extra: principal,
+  });
+  check("principal can approve a report", approved.status === 200 && approved.data?.approval?.status === "approved", JSON.stringify(approved.data).slice(0, 200));
+
+  const approvedExport = await call("GET", "/api/ai/admin/reports/students-stats.pdf", { extra: principal });
+  check("approved export is stamped approved", /APPROVED/.test(approvedExport.headers.get("x-report-status") || ""), approvedExport.headers.get("x-report-status") || "no header");
+
+  const docxBuffer = Buffer.from(await (await fetch(`${API}/api/ai/admin/reports/students-stats.docx?template=university-enrolment`, { headers: headers("admin", principal) })).arrayBuffer());
+  check("docx export is a real Word package", docxBuffer.subarray(0, 2).toString() === "PK" && docxBuffer.includes(Buffer.from("word/document.xml")), `${docxBuffer.length} bytes`);
+  const docxXml = await JSZip.loadAsync(docxBuffer).then((zip) => zip.file("word/document.xml").async("string")).catch(() => "");
+  check("docx export carries the report metadata", /Period/.test(docxXml) && /STATUS/.test(docxXml) && /Missing information/.test(docxXml), docxXml.slice(0, 200));
+
+  const status = await call("GET", "/api/ai/admin/reports/students-stats/status", { extra: principal });
+  check("report status is exposed for the workspace", status.status === 200 && /APPROVED/.test(status.data?.status || ""), JSON.stringify(status.data).slice(0, 200));
+
+  const studentApproval = await call("POST", "/api/ai/admin/reports/students-stats/approve", { role: "student", body: { confirm: "CONFIRM" } });
+  check("a student cannot approve reports", studentApproval.status === 403, JSON.stringify(studentApproval.data).slice(0, 160));
+
+  const criteria = await call("GET", "/api/erp/accreditation/criteria?framework=naac", { extra: { "x-rakini-institutional-role": "accreditation-coordinator" } });
+  const criterionRows = criteria.data?.detail?.criteria || [];
+  check("criterion detail lists every NAAC criterion", criteria.status === 200 && criterionRows.length >= 6, JSON.stringify(criteria.data).slice(0, 200));
+  check("criterion detail separates available from missing", criterionRows.every((row) => Array.isArray(row.available) && Array.isArray(row.missing)), "shape mismatch");
+  check("criterion detail names an owner and pending actions", criterionRows.every((row) => row.owner && Array.isArray(row.pendingActions)), "owner or actions missing");
+
+  const revoke = await call("POST", "/api/ai/admin/reports/students-stats/approval/revoke", { body: { confirm: "CONFIRM" }, extra: principal });
+  check("approval can be withdrawn", revoke.status === 200 && revoke.data?.approval?.status === "draft", JSON.stringify(revoke.data).slice(0, 200));
 
   console.log(failures.length ? `\n${failures.length} check(s) failed.` : "\nAll ERP checks passed.");
   if (failures.length) process.exitCode = 1;

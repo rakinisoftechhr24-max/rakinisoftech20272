@@ -38,6 +38,10 @@ export const ERP_CAPABILITIES = {
   "erp.accreditation.write": ["college-admin", "super-admin", "accreditation-coordinator"],
   "erp.records.write": ["college-admin", "super-admin"],
   "erp.reports.export": ["college-admin", "principal", "management", "super-admin", "accreditation-coordinator"],
+  // Approving an AI-generated report makes it an official document, so it is kept
+  // away from the role that generates it.
+  "erp.reports.approve": ["principal", "super-admin"],
+  "erp.templates.write": ["college-admin", "principal", "super-admin"],
   "erp.audit.read": ["college-admin", "principal", "super-admin"],
 };
 

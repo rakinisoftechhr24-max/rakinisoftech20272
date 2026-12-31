@@ -6,12 +6,13 @@ import { transcribeAudio } from "./audio.js";
 import { extractDocPages } from "./doc.js";
 import { extractPdfPages } from "../pdf.js";
 
-export const SOURCE_TYPES = ["text", "markdown", "csv", "pdf", "doc", "docx", "pptx", "image", "audio"];
+export const SOURCE_TYPES = ["text", "markdown", "csv", "pdf", "doc", "docx", "ppt", "pptx", "image", "audio"];
 
 const EXTENSIONS = {
   pdf: "pdf",
   doc: "doc",
   docx: "docx",
+  ppt: "ppt",
   pptx: "pptx",
   md: "markdown",
   markdown: "markdown",
@@ -75,6 +76,22 @@ export async function extractDocument({ buffer, sourceType, filename, mimeType, 
     }
     case "docx":
       return { sourceType: "docx", pages: await extractDocxPages(buffer), metadata: { extractor: "mammoth" } };
+    // A .ppt is the same OLE container as a .doc, so the printable-run reader is the
+    // only key-free option. It is labelled low confidence and the upload says to
+    // re-save as .pptx rather than pretending the slide text is complete.
+    case "ppt": {
+      const pages = extractDocPages(buffer);
+      if (!pages.length) {
+        const error = new Error("No readable text was found in this .ppt. Save it as .pptx and upload again.");
+        error.statusCode = 422;
+        throw error;
+      }
+      return {
+        sourceType: "ppt",
+        pages,
+        metadata: { extractor: "ppt-heuristic", lowConfidence: true, notes: "Legacy .ppt read by text extraction; save as .pptx for exact slide text." },
+      };
+    }
     case "pptx":
       return { sourceType: "pptx", pages: await extractPptxPages(buffer), metadata: { extractor: "jszip" } };
     case "image": {

@@ -1,4 +1,5 @@
 import mammoth from "mammoth";
+import { splitChapters } from "./sections.js";
 
 const HEADING = /<h([1-3])[^>]*>([\s\S]*?)<\/h\1>/gi;
 
@@ -42,5 +43,10 @@ export async function extractDocxPages(buffer) {
   const pages = sections
     .filter((section) => section.text.trim().length > 0)
     .map((section, index) => ({ number: index + 1, text: section.text, heading: section.heading }));
+  // A Word file written without heading styles still says "Chapter 1" in the text.
+  if (pages.length <= 1) {
+    const chapters = splitChapters(pages[0]?.text || stripTags(html));
+    if (chapters) return chapters;
+  }
   return pages.length ? pages : [{ number: 1, text: stripTags(html), heading: null }];
 }

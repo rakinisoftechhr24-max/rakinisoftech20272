@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  BadgeCheck, BookOpenCheck, ClipboardCheck, Download, FileSpreadsheet, Loader2, Send, ShieldCheck, Sparkles, Users,
-  WalletCards,
+  BadgeCheck, BookOpenCheck, CheckCircle2, ClipboardCheck, Download, FileSpreadsheet, FileText, Loader2, Mic, MicOff,
+  Send, ShieldCheck, Sparkles, Undo2, Users, Volume2, WalletCards,
 } from "lucide-react";
 import { createAiApi } from "./aiClient";
 import { RichText } from "./aiRichText";
+import { useSpeech } from "./useSpeech";
 import "./aiAdmin.css";
 
 const FRAMEWORKS = [
@@ -35,6 +36,12 @@ const STATUS_TONE = {
 
 function money(value) {
   return `₹${Number(value || 0).toLocaleString("en-IN")}`;
+}
+
+function reportTone(status = "") {
+  if (/APPROVED/.test(status)) return "ok";
+  if (/changed after approval/.test(status)) return "bad";
+  return "warn";
 }
 
 function downloadBlob(blob, filename) {
@@ -74,6 +81,18 @@ export default function AdminAI({ role, teacher, student, auth, onToast }) {
   const [reports, setReports] = useState([]);
   const [newEvidence, setNewEvidence] = useState({ title: "", criteria: "", academicYear: "" });
   const [audit, setAudit] = useState([]);
+  const [templates, setTemplates] = useState([]);
+  const [template, setTemplate] = useState("");
+  const [canApprove, setCanApprove] = useState(false);
+  const [statuses, setStatuses] = useState({});
+  const [speakingIndex, setSpeakingIndex] = useState(null);
+  const audioRef = useRef(null);
+
+  const speech = useSpeech({
+    language: "en-IN",
+    onText: (text) => setQuestion((current) => `${current}${current ? " " : ""}${text}`.trim()),
+    onError: (message) => onToast?.(message),
+  });
 
   const loadOverview = useCallback(async () => {
     try {
@@ -107,6 +126,8 @@ export default function AdminAI({ role, teacher, student, auth, onToast }) {
     api.adminAssistant.tools().then((payload) => { if (active) setTools(payload); }).catch(() => {});
     api.adminAssistant.reports().then((payload) => { if (active) setReports(payload.reports || []); }).catch(() => {});
     api.erp.audit().then((payload) => { if (active) setAudit((payload.audit || []).slice(0, 8)); }).catch(() => {});
+    api.adminAssistant.templates().then((payload) => { if (active) setTemplates(payload.templates || []); }).catch(() => {});
+    api.adminAssistant.approvals().then((payload) => { if (active) setCanApprove(Boolean(payload.canApprove)); }).catch(() => {});
     loadOverview();
     loadReadiness("naac");
     loadEvidence();
@@ -134,13 +155,82 @@ export default function AdminAI({ role, teacher, student, auth, onToast }) {
     }
   };
 
+  const refreshStatus = useCallback(async (reportId, templateId = template) => {
+    try {
+      const payload = await api.adminAssistant.status(reportId, { template: templateId });
+      setStatuses((current) => ({ ...current, [reportId]: payload }));
+    } catch {
+      setStatuses((current) => ({ ...current, [reportId]: null }));
+    }
+  }, [api, template]);
+
+  useEffect(() => {
+    if (!reports.length) return;
+    reports.slice(0, 12).forEach((report) => { refreshStatus(report.id); });
+  }, [reports, refreshStatus]);
+
   const exportReport = async (report, format) => {
     try {
-      const blob = await api.adminAssistant.downloadReport(report.id, format);
-      downloadBlob(blob, `${report.id}.${format}`);
-      onToast(`${report.label} exported as ${format.toUpperCase()}.`);
+      const { blob, status } = await api.adminAssistant.downloadReport(report.id, format, { template });
+      const prefix = template ? `${template}-` : "";
+      downloadBlob(blob, `${prefix}${report.id}.${format}`);
+      onToast(`${report.label} exported as ${format.toUpperCase()}${status ? ` · ${status}` : ""}.`);
     } catch (error) {
       onToast(error.message);
+    }
+  };
+
+  const approveReport = async (report) => {
+    const typed = window.prompt(`Approving "${report.label}" makes it an official document. Type CONFIRM to approve.`);
+    if (typed === null) return;
+    try {
+      await api.adminAssistant.approve(report.id, { confirm: typed, note: "Approved from the administrator workspace" });
+      await refreshStatus(report.id);
+      onToast(`${report.label} approved.`);
+    } catch (error) {
+      onToast(error.message);
+    }
+  };
+
+  const withdrawApproval = async (report) => {
+    const typed = window.prompt(`Type CONFIRM to withdraw the approval of "${report.label}".`);
+    if (typed === null) return;
+    try {
+      await api.adminAssistant.revokeApproval(report.id, { confirm: typed, note: "Withdrawn from the administrator workspace" });
+      await refreshStatus(report.id);
+      onToast(`${report.label} is a draft again.`);
+    } catch (error) {
+      onToast(error.message);
+    }
+  };
+
+  // Server voice first; the browser voice is used only when the server has no neural
+  // voice for the language, and the toast says which one was used.
+  const speakAnswer = async (text, index) => {
+    if (!text) return;
+    if (speakingIndex === index) {
+      audioRef.current?.pause();
+      speech.stopSpeaking();
+      setSpeakingIndex(null);
+      return;
+    }
+    setSpeakingIndex(index);
+    try {
+      const payload = await api.announce({ text: text.replace(/[#*_>`]/g, "").slice(0, 1200), language: "en" });
+      if (payload?.audio) {
+        const audio = new Audio(`data:${payload.mime || "audio/mpeg"};base64,${payload.audio}`);
+        audioRef.current = audio;
+        audio.onended = () => setSpeakingIndex(null);
+        await audio.play();
+        return;
+      }
+      throw new Error("no audio");
+    } catch {
+      speech.speak(text);
+      setSpeakingIndex(index);
+      const timer = setInterval(() => {
+        if (!window.speechSynthesis?.speaking) { clearInterval(timer); setSpeakingIndex(null); }
+      }, 700);
     }
   };
 
@@ -226,6 +316,16 @@ export default function AdminAI({ role, teacher, student, auth, onToast }) {
                 <div className="ai-admin-message-head">
                   <strong>{message.role === "user" ? "You" : "Institution assistant"}</strong>
                   {message.tool && <small>report: {message.tool}</small>}
+                  {message.role === "assistant" && !message.error && (
+                    <button
+                      type="button"
+                      className="ai-admin-speak"
+                      title={speakingIndex === index ? "Stop reading" : "Read this answer aloud"}
+                      onClick={() => speakAnswer(message.content, index)}
+                    >
+                      <Volume2 size={13} /> {speakingIndex === index ? "Stop" : "Listen"}
+                    </button>
+                  )}
                 </div>
                 {message.error
                   ? <p className="ai-admin-error">{message.content}</p>
@@ -252,6 +352,17 @@ export default function AdminAI({ role, teacher, student, auth, onToast }) {
               onChange={(event) => setQuestion(event.target.value)}
               disabled={!tools.allowed}
             />
+            {speech.recognitionSupported && (
+              <button
+                type="button"
+                className={`ai-admin-mic${speech.listening ? " is-listening" : ""}`}
+                title={speech.listening ? "Stop dictation" : "Dictate the question"}
+                onClick={() => (speech.listening ? speech.stopListening() : speech.startListening())}
+                disabled={!tools.allowed}
+              >
+                {speech.listening ? <MicOff size={15} /> : <Mic size={15} />}
+              </button>
+            )}
             <button className="ai-button" type="submit" disabled={busy || !question.trim() || !tools.allowed}>
               {busy ? <Loader2 size={15} className="ai-spin" /> : <Send size={15} />} Ask
             </button>
@@ -269,7 +380,26 @@ export default function AdminAI({ role, teacher, student, auth, onToast }) {
         <div className="ai-admin-panel">
           <div className="ai-admin-panel-head">
             <h2><FileSpreadsheet size={16} /> Reports and exports</h2>
+            {templates.length > 0 && (
+              <select
+                className="ai-input ai-admin-framework"
+                value={template}
+                onChange={(event) => { setTemplate(event.target.value); }}
+                title="University or board format applied to the export"
+              >
+                <option value="">No template</option>
+                {templates.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+              </select>
+            )}
           </div>
+          {template && (
+            <p className="ai-hint">
+              {templates.find((entry) => entry.id === template)?.subtitle}
+              {templates.find((entry) => entry.id === template)?.dataGaps?.length
+                ? ` · Missing from this system: ${templates.find((entry) => entry.id === template).dataGaps.join("; ")}`
+                : ""}
+            </p>
+          )}
           {reports.length === 0 && <p className="ai-hint">No reports are available for this role.</p>}
           <ul className="ai-admin-reports">
             {reports.map((report) => (
@@ -277,13 +407,29 @@ export default function AdminAI({ role, teacher, student, auth, onToast }) {
                 <div>
                   <strong>{report.label}</strong>
                   <small>{report.description}</small>
+                  {statuses[report.id]?.status && (
+                    <span className={`ai-admin-chip ai-admin-chip-${reportTone(statuses[report.id].status)}`}>{statuses[report.id].status.replace("STATUS: ", "")}</span>
+                  )}
                 </div>
                 <div className="ai-admin-export">
-                  {["csv", "xlsx", "pdf"].map((format) => (
+                  {["csv", "xlsx", "pdf", "docx"].map((format) => (
                     <button key={format} className="ai-admin-export-button" title={`Download ${format.toUpperCase()}`} onClick={() => exportReport(report, format)}>
-                      <Download size={12} /> {format.toUpperCase()}
+                      {format === "docx" ? <FileText size={12} /> : <Download size={12} />} {format.toUpperCase()}
                     </button>
                   ))}
+                  {canApprove && (
+                    /APPROVED/.test(statuses[report.id]?.status || "")
+                      ? (
+                        <button className="ai-admin-export-button" title="Withdraw approval" onClick={() => withdrawApproval(report)}>
+                          <Undo2 size={12} /> Withdraw
+                        </button>
+                      )
+                      : (
+                        <button className="ai-admin-export-button" title="Approve this report" onClick={() => approveReport(report)}>
+                          <CheckCircle2 size={12} /> Approve
+                        </button>
+                      )
+                  )}
                 </div>
               </li>
             ))}
@@ -316,7 +462,7 @@ export default function AdminAI({ role, teacher, student, auth, onToast }) {
                         <td>{metric.title}</td>
                         <td>{metric.value === null || metric.value === undefined ? "—" : String(metric.value)}</td>
                         <td><span className={`ai-admin-chip ai-admin-chip-${STATUS_TONE[metric.status] || "warn"}`}>{metric.status}</span></td>
-                        <td>{metric.evidenceNeeded || "—"}</td>
+                        <td>{(metric.evidenceRequired || []).join(", ") || (metric.evidence?.length ? `${metric.evidence.length} uploaded` : "—")}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -1,5 +1,7 @@
 // Plain text and Markdown share one extractor. Markdown headings become section
-// names, which is what gives citations a section and improves retrieval.
+// names, which is what gives citations a section and improves retrieval. A plain
+// .txt with "Chapter 1" lines is split on those markers instead.
+import { splitChapters } from "./sections.js";
 export function extractTextPages(text, { sourceType = "text" } = {}) {
   const clean = String(text || "").replace(/\r\n?/g, "\n").trim();
   if (!clean) return [];
@@ -21,5 +23,9 @@ export function extractTextPages(text, { sourceType = "text" } = {}) {
     }
   }
   flush();
+  if (pages.length <= 1) {
+    const chapters = splitChapters(clean);
+    if (chapters) return chapters;
+  }
   return pages.length ? pages : [{ number: 1, text: clean, heading: null }];
 }

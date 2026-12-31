@@ -637,7 +637,14 @@ function accessMeta(access, meta) {
     const profile = await loadProfile(identity);
     const language = String(req.body?.language || profile?.voiceLanguage || profile?.preferredLanguage || "en").toLowerCase();
     const agentId = String(req.body?.agentId || "general");
-    const result = await synthesise({ text, language, agentId, config: { timeoutMs: aiConfig.timeoutMs } });
+    const speed = Number(req.body?.speed);
+    const result = await synthesise({
+      text,
+      language,
+      agentId,
+      config: { timeoutMs: aiConfig.timeoutMs },
+      speed: Number.isFinite(speed) ? speed : undefined,
+    });
     await recordAudit(identity, "speech_generated", `${language}:${result.voice}`, { provider: result.provider, chars: result.spoken });
     return result;
   }));

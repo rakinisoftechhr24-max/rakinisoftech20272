@@ -154,7 +154,15 @@ export async function probeEdge() {
   return edgeChecked;
 }
 
-async function edgeSpeech({ text, language, agentId }) {
+// A speed override is expressed as an edge-tts percentage, which is what the CLI
+// expects: 1.0 is normal pace, 0.8 is "-20%".
+function rateFromSpeed(speed) {
+  if (!Number.isFinite(speed) || speed <= 0) return null;
+  const percent = Math.round((speed - 1) * 100);
+  return `${percent >= 0 ? "+" : ""}${percent}%`;
+}
+
+async function edgeSpeech({ text, language, agentId, speed }) {
   const found = voiceFor("edge", language, agentId);
   if (!found) {
     throw new ModelError(`Microsoft's neural voices do not cover ${language} yet.`, {
@@ -170,20 +178,22 @@ async function edgeSpeech({ text, language, agentId }) {
     await run("python3", [
       "-m", "edge_tts",
       "--voice", found.voice,
-      "--rate", found.rate,
-      "--pitch", found.pitch,
+      // A negative value such as "-25%" looks like a flag to the CLI, so the
+      // option is passed in the "--option=value" form.
+      `--rate=${rateFromSpeed(speed) || found.rate}`,
+      `--pitch=${found.pitch}`,
       "--file", source,
       "--write-media", target,
     ], { timeout: 60000 });
     const audio = await readFile(target);
     if (audio.byteLength < 1200) throw new ModelError("The voice service returned no audio.", { statusCode: 502 });
-    return { audio: audio.toString("base64"), mime: "audio/mpeg", voice: found.voice, rate: found.rate };
+    return { audio: audio.toString("base64"), mime: "audio/mpeg", voice: found.voice, rate: rateFromSpeed(speed) || found.rate };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
-async function openaiSpeech({ text, language, agentId, config }) {
+async function openaiSpeech({ text, language, agentId, config, speed }) {
   const key = keyFor("openai");
   const found = voiceFor("openai", language, agentId);
   if (!found) throw new ModelError(`OpenAI speech does not cover ${language}.`, { statusCode: 501, code: "voice_language_unavailable" });
@@ -413,7 +423,8 @@ export function speechText(text, limit = 900) {
 }
 
 // Returns the audio plus which provider spoke, so the UI can label it truthfully.
-export async function synthesise({ text, language = "en", agentId = "general", config }) {
+export async function synthesise({ text, language = "en", agentId = "general", config, speed }) {
+  const pace = Number.isFinite(Number(speed)) && Number(speed) > 0 ? Math.min(2, Math.max(0.5, Number(speed))) : null;
   const spoken = speechText(text);
   if (!spoken) throw new ModelError("There is nothing to read aloud yet.", { statusCode: 400 });
   await probeEdge();
@@ -429,7 +440,7 @@ export async function synthesise({ text, language = "en", agentId = "general", c
       continue;
     }
     try {
-      const result = await SYNTHESISERS[provider]({ text: spoken, language, agentId, config });
+      const result = await SYNTHESISERS[provider]({ text: spoken, language, agentId, config, speed: pace });
       return {
         ...result,
         provider,
@@ -453,13 +464,21 @@ export async function synthesise({ text, language = "en", agentId = "general", c
   throw error;
 }
 
+// Coverage is reported per language with the key-free option flagged, so the client
+// can tell a teacher whether a language will be spoken by the server or by the
+// device. Punjabi has no key-free server voice, which is stated rather than hidden.
 export function voiceCoverage() {
   const languages = ["en", "mr", "hi", "te", "ta", "kn", "gu", "pa", "bn"];
   const coverage = {};
   for (const language of languages) {
-    coverage[language] = Object.entries(VOICES)
+    const providers = Object.entries(VOICES)
       .map(([provider, table]) => ({ provider, voice: table[language] ? (table[language].f || null) : null }))
       .filter((entry) => entry.voice);
+    coverage[language] = {
+      providers,
+      keyFree: providers.some((entry) => entry.provider === "edge"),
+      browserFallback: !providers.some((entry) => entry.provider === "edge"),
+    };
   }
   return coverage;
 }
