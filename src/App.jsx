@@ -50,6 +50,7 @@ const Results = lazy(() => import("./Results.jsx"));
 const ExamManagement = lazy(() => import("./ExamManagement.jsx"));
 const StudentExams = lazy(() => import("./StudentExams.jsx"));
 const AITutor = lazy(() => import("./AITutor.jsx"));
+const AdminAI = lazy(() => import("./AdminAI.jsx"));
 
 const navigation = [
   { label: "Workspace", items: [{ name: "Overview", icon: LayoutDashboard }] },
@@ -78,6 +79,7 @@ const navigation = [
     items: [
       { name: "Fees", icon: WalletCards },
       { name: "Analytics", icon: ChartNoAxesCombined },
+      { name: "Admin AI", icon: Sparkles, badge: "AI" },
     ],
   },
 ];
@@ -1935,6 +1937,16 @@ export default function App() {
                 classOptions={classOptions}
                 timetableEntries={timetableEntries}
                 courses={courses}
+                onToast={setToast}
+              />
+            </Suspense>
+          ) : activePage === "Admin AI" ? (
+            <Suspense fallback={<div className="cl-page-loading">Loading the institution assistant…</div>}>
+              <AdminAI
+                role={activeRole}
+                teacher={currentTeacher}
+                student={currentStudent}
+                auth={auth}
                 onToast={setToast}
               />
             </Suspense>

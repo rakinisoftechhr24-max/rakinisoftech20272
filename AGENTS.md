@@ -300,3 +300,13 @@ route answers 503 `no_voice_provider` and the browser voice is used instead.
 - Guided answers (the weak-topic depth) keep the key formula, so maths still
   reaches KaTeX; a Socratic scaffold that hides the formula leaves students with
   plain `^` text.
+- Institutional writes need the confirmation phrase. Every ERP `POST` that changes a
+  record (admissions, fee, payment, attendance, document status, evidence) rejects
+  the call with `428 confirmation_required` unless the body carries
+  `confirm: "CONFIRM"`; reads never need it.
+- The ERP layer reads the student register through `registerSnapshot()`, which is the
+  same `server/data/exam-results.json` store the results and examination offices use.
+  Seed it with `POST /api/results/registry` before asserting on fees or attendance.
+- `npm run test:erp` covers the ERP endpoints, the administrator assistant, report
+  exports, role scoping and the document/practice pipeline. It is API-only and runs
+  inside `npm run test:all`, so it needs no browser.

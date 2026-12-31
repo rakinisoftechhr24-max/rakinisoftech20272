@@ -50,7 +50,8 @@ export function RichText({ text }) {
     list = null;
   };
 
-  for (const raw of lines) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index];
     const line = raw.replace(/\s+$/, "");
     if (line.trim().startsWith("```")) {
       if (code === null) {
@@ -68,6 +69,34 @@ export function RichText({ text }) {
     }
     if (!line.trim()) {
       flushList();
+      continue;
+    }
+    // Administrator answers arrive as markdown tables, so consecutive pipe rows are
+    // collected and rendered as a real table instead of a wall of paragraphs.
+    if (line.trim().startsWith("|")) {
+      flushList();
+      const rows = [];
+      let cursor = index;
+      while (cursor < lines.length && lines[cursor].trim().startsWith("|")) {
+        const cells = lines[cursor].trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+        if (!cells.every((cell) => /^:?-{2,}:?$/.test(cell))) rows.push(cells);
+        cursor += 1;
+      }
+      index = cursor - 1;
+      const [header, ...body] = rows;
+      blocks.push(
+        <div key={`table-${key}`} className="ai-table-wrap">
+          <table>
+            {header && <thead><tr>{header.map((cell, cellIndex) => <th key={cellIndex}><Inline text={cell} /></th>)}</tr></thead>}
+            <tbody>
+              {body.map((row, rowIndex) => (
+                <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}><Inline text={cell} /></td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      key += 1;
       continue;
     }
     // A display formula may be followed by a short note on the same line, so the

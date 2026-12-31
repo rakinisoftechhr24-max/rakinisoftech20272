@@ -34,6 +34,7 @@ import { audioTranscriptionAvailable, transcribeAudio } from "./ai/extractors/au
 import { mutate, read, storeBackend } from "./ai/store.js";
 import { defaultProfile, sanitizeProfilePatch } from "./ai/adaptive.js";
 import { LANGS } from "./ai/lang/catalog.js";
+import { registerAdminRoutes } from "./aiAdminRoutes.js";
 import { supportMatrix, quizBodyIn, feedbackIn } from "./ai/lang/teaching.js";
 import { pickLanguage } from "./ai/lang/pick.js";
 import {
@@ -203,6 +204,8 @@ export function registerAiRoutes(app, { resolveIdentity, rateLimit }) {
     req.aiIdentity = () => resolveIdentity(req);
     next();
   }, rateLimit);
+
+  registerAdminRoutes(app, { route });
 
   app.get("/api/ai/status", route(async (identity) => {
     const math = await mathCapabilities();
@@ -944,4 +947,5 @@ async function appendConversation(identity, conversationId, question, answer, me
     );
     return conversation.id;
   });
+
 }

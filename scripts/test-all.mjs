@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = process.env.WEB_ORIGIN || "http://localhost:12000";
 const API_PORT = Number(process.env.API_PORT || 8787);
-const SUITES = ["test:results", "test:exams", "test:ai", "test:e2e"];
+const SUITES = ["test:results", "test:exams", "test:ai", "test:erp", "test:e2e"];
 
 const portFree = () => new Promise((resolve) => {
   const probe = net.createServer();

@@ -137,6 +137,9 @@ export async function ingestDocument({ collegeId, userId, title, sourceType = "t
       tags: Array.isArray(metadata.tags) ? metadata.tags.slice(0, 12).map((tag) => String(tag).slice(0, 40)) : [],
       extractor: metadata.extractor || sourceType,
       ocrConfidence: typeof metadata.ocrConfidence === "number" ? metadata.ocrConfidence : null,
+      ocrPages: Number.isFinite(metadata.ocrPages) ? metadata.ocrPages : 0,
+      scanned: Boolean(metadata.scanned),
+      lowConfidence: Boolean(metadata.lowConfidence),
       notes: typeof metadata.notes === "string" ? metadata.notes.slice(0, 400) : null,
     },
     createdAt: new Date().toISOString(),
@@ -192,6 +195,9 @@ export async function getDocument(identity, id) {
     if (!document) return null;
     return {
       ...documentSummary(document),
+      // Practice generation and the chapter picker need the stored chunks, not just
+      // the preview lines.
+      chunks: document.chunks,
       chunkPreview: document.chunks.slice(0, 3).map(({ page, section, text }) => ({ page, section, text: text.slice(0, 240) })),
     };
   });

@@ -1,6 +1,23 @@
 import { resultIdentityHeaders } from "./resultsClient";
 
 const BASE = "/api/ai";
+const ERP_BASE = "/api/erp";
+
+const SOURCE_BY_EXTENSION = {
+  pdf: "pdf", doc: "doc", docx: "docx", pptx: "pptx",
+  txt: "text", md: "markdown", markdown: "markdown", csv: "csv",
+  png: "image", jpg: "image", jpeg: "image", webp: "image",
+  mp3: "audio", wav: "audio", m4a: "audio", ogg: "audio",
+};
+
+export function sourceTypeForFile(file) {
+  const extension = String(file?.name || "").split(".").pop()?.toLowerCase();
+  if (SOURCE_BY_EXTENSION[extension]) return SOURCE_BY_EXTENSION[extension];
+  if (file?.type?.includes("pdf")) return "pdf";
+  if (file?.type?.startsWith("image/")) return "image";
+  if (file?.type?.startsWith("audio/")) return "audio";
+  return "text";
+}
 
 export function createAiApi({ role, teacher, student, auth }) {
   const headers = () => (auth?.session?.access_token
@@ -11,6 +28,16 @@ export function createAiApi({ role, teacher, student, auth }) {
     const response = await fetch(`${BASE}${path}`, { ...options, headers: headers() });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "The AI request failed.");
+    return payload;
+  }
+
+  async function erpRequest(path, options = {}) {
+    const response = await fetch(`${ERP_BASE}${path}`, {
+      ...options,
+      headers: { "Content-Type": "application/json", ...headers() },
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "The institutional request failed.");
     return payload;
   }
 
@@ -25,6 +52,86 @@ export function createAiApi({ role, teacher, student, auth }) {
     documents: () => request("/documents"),
     uploadText: (title, text) => request("/documents", { method: "POST", body: JSON.stringify({ title, text }) }),
     uploadPdf: (title, pdfBase64) => request("/documents", { method: "POST", body: JSON.stringify({ title, pdfBase64 }) }),
+
+    // A raw XHR upload is used instead of fetch so the browser reports real byte
+    // progress for large PDFs and scanned files.
+    uploadFile: (file, { title, shared, subject, onProgress } = {}) => new Promise((resolve, reject) => {
+      const query = new URLSearchParams({
+        filename: file.name,
+        title: title || file.name,
+        mimeType: file.type || "",
+        sourceType: sourceTypeForFile(file),
+      });
+      if (shared) query.set("shared", "true");
+      if (subject) query.set("subject", subject);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${BASE}/documents/upload?${query.toString()}`);
+      for (const [key, value] of Object.entries(headers())) {
+        if (key.toLowerCase() !== "content-type") xhr.setRequestHeader(key, value);
+      }
+      xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
+      };
+      xhr.onload = () => {
+        let payload = {};
+        try { payload = JSON.parse(xhr.responseText || "{}"); } catch { payload = {}; }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+        else reject(new Error(payload.error || "The upload failed."));
+      };
+      xhr.onerror = () => reject(new Error("The upload was interrupted. Check the connection and try again."));
+      xhr.send(file);
+    }),
+    uploadJobs: () => request("/documents/jobs"),
+    uploadJob: (id) => request(`/documents/jobs/${id}`),
+    retryUpload: (id) => request(`/documents/jobs/${id}/retry`, { method: "POST" }),
+    cancelUpload: (id) => request(`/documents/jobs/${id}/cancel`, { method: "POST" }),
+
+    conceptCatalogue: () => request("/concept/catalogue"),
+    conceptLesson: (body) => request("/concept", { method: "POST", body: JSON.stringify(body) }),
+
+    practiceCatalogue: () => request("/practice/catalogue"),
+    practiceChapters: (documentId) => request(`/practice/chapters/${documentId}`),
+    practicePapers: () => request("/practice"),
+    practicePaper: (id) => request(`/practice/${id}`),
+    deletePractice: (id) => request(`/practice/${id}`, { method: "DELETE" }),
+    generatePractice: (body) => request("/practice", { method: "POST", body: JSON.stringify(body) }),
+    submitPractice: (id, body) => request(`/practice/${id}/attempt`, { method: "POST", body: JSON.stringify(body) }),
+
+    adminAssistant: {
+      tools: () => request("/admin/assistant/tools"),
+      ask: (body) => request("/admin/assistant", { method: "POST", body: JSON.stringify(body) }),
+      run: (body) => request("/admin/assistant/report", { method: "POST", body: JSON.stringify(body) }),
+      reports: () => request("/admin/reports"),
+      async downloadReport(id, format) {
+        const response = await fetch(`${BASE}/admin/reports/${id}.${format}`, { headers: headers() });
+        if (!response.ok) {
+          const payload = await response.json().catch(() => ({}));
+          throw new Error(payload.error || "The export failed.");
+        }
+        return response.blob();
+      },
+    },
+
+    erp: {
+      overview: () => erpRequest("/overview"),
+      readiness: (framework = "naac") => erpRequest(`/accreditation/readiness?framework=${framework}`),
+      checklist: (framework = "naac", kind = "aqar") => erpRequest(`/accreditation/checklist?framework=${framework}&kind=${kind}`),
+      institution: () => erpRequest("/institution"),
+      saveInstitution: (body) => erpRequest("/institution", { method: "PUT", body: JSON.stringify(body) }),
+      evidence: () => erpRequest("/evidence"),
+      addEvidence: (body) => erpRequest("/evidence", { method: "POST", body: JSON.stringify(body) }),
+      validateEvidence: (id, body) => erpRequest(`/evidence/${id}/validate`, { method: "POST", body: JSON.stringify(body) }),
+      deleteEvidence: (id) => erpRequest(`/evidence/${id}`, { method: "DELETE" }),
+      admissions: () => erpRequest("/admissions"),
+      fees: () => erpRequest("/fees"),
+      attendance: () => erpRequest("/attendance"),
+      examForms: () => erpRequest("/exams/forms"),
+      students: () => erpRequest("/students"),
+      faculty: () => erpRequest("/faculty"),
+      audit: () => erpRequest("/audit"),
+      securityMatrix: () => erpRequest("/security/matrix"),
+    },
     deleteDocument: (id) => request(`/documents/${id}`, { method: "DELETE" }),
     createQuiz: (body) => request("/quiz", { method: "POST", body: JSON.stringify(body) }),
     gradeQuiz: (id, body) => request(`/quiz/${id}/grade`, { method: "POST", body: JSON.stringify(body) }),

@@ -8,6 +8,7 @@ import { debugPython, languageCatalog, runCode } from "./codeRunner.js";
 import { registerResultRoutes } from "./resultRoutes.js";
 import { registerExamOfficeRoutes } from "./examOfficeRoutes.js";
 import { registerAiRoutes } from "./aiRoutes.js";
+import { registerErpRoutes } from "./erpRoutes.js";
 import {
   createWorkspaceProject,
   deleteWorkspaceProject,
@@ -980,6 +981,27 @@ app.post("/api/code/debug", codeRateLimit, codeSlot, async (req, res) => {
   }
 });
 
+
+// Institutional roles are a narrower view of the same person: a principal and a
+// college administrator both act as an "admin" for results, while the ERP layer
+// reads the specific role before it answers a fee or accreditation question.
+const INSTITUTIONAL_TO_BASE = {
+  student: "student",
+  teacher: "teacher",
+  hod: "teacher",
+  "college-admin": "admin",
+  principal: "admin",
+  "accreditation-coordinator": "admin",
+  management: "admin",
+  "super-admin": "admin",
+};
+
+function roleFields(rawRole, explicitInstitutional) {
+  const cleaned = String(rawRole || "").toLowerCase();
+  const institutionalRole = String(explicitInstitutional || "").toLowerCase() || (INSTITUTIONAL_TO_BASE[cleaned] ? cleaned : "");
+  return { role: INSTITUTIONAL_TO_BASE[cleaned] || cleaned, institutionalRole: institutionalRole || null };
+}
+
 async function resolveResultIdentity(req) {
   const authorization = req.get("authorization");
   if (supabaseConfigured) {
@@ -995,9 +1017,11 @@ async function resolveResultIdentity(req) {
       throw failure;
     }
     const meta = data.user.app_metadata || {};
+    const roles = roleFields(meta.role, meta.institutional_role);
     return {
       userId: data.user.id,
-      role: typeof meta.role === "string" ? meta.role.toLowerCase() : "",
+      role: roles.role,
+      institutionalRole: roles.institutionalRole,
       name: data.user.email || "Member",
       classIds: Array.isArray(meta.class_ids) ? meta.class_ids : [],
       collegeId: typeof meta.college_id === "string" ? meta.college_id : "default-college",
@@ -1006,10 +1030,10 @@ async function resolveResultIdentity(req) {
 
   // Demo workspaces have no Supabase session, so the browser sends the persona it
   // is showing. Administrators are included because results are released by them.
-  const role = (req.get("x-rakini-role") || "").toLowerCase();
+  const roles = roleFields(req.get("x-rakini-role"), req.get("x-rakini-institutional-role"));
   const userId = req.get("x-rakini-user");
   const collegeId = req.get("x-rakini-college");
-  if (!["admin", "teacher", "student"].includes(role) || !userId || !collegeId) {
+  if (!["admin", "teacher", "student"].includes(roles.role) || !userId || !collegeId) {
     const error = new Error("Open the results page from a signed-in workspace.");
     error.statusCode = 401;
     throw error;
@@ -1028,7 +1052,8 @@ async function resolveResultIdentity(req) {
   }
   return {
     userId,
-    role,
+    role: roles.role,
+    institutionalRole: roles.institutionalRole,
     name,
     classIds: Array.isArray(classIds) ? classIds.filter((id) => typeof id === "string") : [],
     collegeId,
@@ -1050,9 +1075,11 @@ async function resolveCodeIdentity(req) {
       throw failure;
     }
     const meta = data.user.app_metadata || {};
+    const roles = roleFields(meta.role, meta.institutional_role);
     return {
       userId: data.user.id,
-      role: typeof meta.role === "string" ? meta.role.toLowerCase() : "",
+      role: roles.role,
+      institutionalRole: roles.institutionalRole,
       name: data.user.email || "Member",
       classIds: Array.isArray(meta.class_ids) ? meta.class_ids : [],
       collegeId: typeof meta.college_id === "string" ? meta.college_id : "default-college",
@@ -1105,6 +1132,8 @@ registerResultRoutes(app, { resolveIdentity: resolveResultIdentity, rateLimit: r
 registerExamOfficeRoutes(app, { resolveIdentity: resolveResultIdentity, rateLimit: resultRateLimit });
 
 registerAiRoutes(app, { resolveIdentity: resolveResultIdentity, rateLimit: resultRateLimit });
+
+registerErpRoutes(app, { resolveIdentity: resolveResultIdentity, rateLimit: resultRateLimit });
 
 app.get("/api/code/projects", projectRoute((identity) => listProjects(identity)));
 

@@ -10,6 +10,8 @@ const EMPTY = {
   profiles: {},
   progress: [],
   quizzes: [],
+  practice: [],
+  uploads: [],
   audit: [],
   teacher: { plans: [], papers: [], assignments: [], evaluations: [] },
 };

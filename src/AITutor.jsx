@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Atom, BookOpen, Bug, CheckCircle2, Code2, Compass, Cpu, Dna, FlaskConical, GraduationCap, Landmark,
   Languages, Loader2, Lock, MessagesSquare, Mic, Microscope, Plus, Presentation, Send, ShieldAlert,
-  Sigma, Sparkles, Target, Trash2, TrendingUp, Upload, UserRound, Volume2, VolumeX, Wrench, X,
+  Sigma, Sparkles, Target, TrendingUp, UserRound, Volume2, VolumeX, Wrench, X,
 } from "lucide-react";
 import { createAiApi } from "./aiClient";
 import { MathBlock, RichText } from "./aiRichText";
+import DocumentStudio from "./AIDocumentStudio.jsx";
 import AIProfilePanel from "./AIProfilePanel";
 import AITeacherStudio from "./AITeacherStudio";
 import { useSpeech } from "./useSpeech";
@@ -217,96 +218,6 @@ function InsightPanel({ meta, status, access, teacher }) {
 }
 
 
-
-function DocumentsPanel({ api, documents, onRefresh, onToast }) {
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const fileRef = useRef(null);
-
-  const upload = async (fn, label) => {
-    setBusy(true);
-    try {
-      await fn();
-      onToast(`${label} added to your knowledge base.`);
-      setTitle("");
-      setText("");
-      await onRefresh();
-    } catch (error) {
-      onToast(error.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onFile = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const name = title || file.name;
-    if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
-      const base64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
-        reader.onerror = () => reject(new Error("The file could not be read."));
-        reader.readAsDataURL(file);
-      });
-      await upload(() => api.uploadPdf(name, base64), "PDF");
-    } else {
-      const content = await file.text();
-      await upload(() => api.uploadText(name, content), "Document");
-    }
-    if (fileRef.current) fileRef.current.value = "";
-  };
-
-  return (
-    <div className="ai-docs">
-      <p className="ai-hint">Upload a chapter or your notes. Answers cite the page they came from, and nothing outside these documents is quoted as a source.</p>
-      <label className="ai-file">
-        <Upload size={15} />
-        <span>{busy ? "Uploading…" : "Upload PDF or text file"}</span>
-        <input ref={fileRef} type="file" accept=".pdf,.txt,.md,.csv" onChange={onFile} disabled={busy} />
-      </label>
-      <input className="ai-input" placeholder="Document title (optional)" value={title} onChange={(event) => setTitle(event.target.value)} />
-      <textarea className="ai-textarea" rows={4} placeholder="…or paste text here" value={text} onChange={(event) => setText(event.target.value)} />
-      <button
-        className="ai-button"
-        disabled={busy || !text.trim()}
-        onClick={() => upload(() => api.uploadText(title || "Pasted notes", text), "Text")}
-      >
-        {busy ? <Loader2 size={15} className="ai-spin" /> : <Plus size={15} />} Add pasted text
-      </button>
-
-      <span className="ai-eyebrow">{documents.length} document{documents.length === 1 ? "" : "s"}</span>
-      <ul className="ai-doc-list">
-        {documents.map((document) => (
-          <li key={document.id}>
-            <BookOpen size={14} />
-            <span>
-              <strong>{document.title}</strong>
-              <small>{document.sourceType} · {document.pages} page(s) · {document.chunks} chunks</small>
-            </span>
-            <button
-              className="ai-icon-button"
-              title="Delete document"
-              onClick={async () => {
-                try {
-                  await api.deleteDocument(document.id);
-                  await onRefresh();
-                  onToast("Document removed.");
-                } catch (error) {
-                  onToast(error.message);
-                }
-              }}
-            >
-              <Trash2 size={14} />
-            </button>
-          </li>
-        ))}
-        {documents.length === 0 && <li className="ai-empty">No documents yet.</li>}
-      </ul>
-    </div>
-  );
-}
 
 function PracticePanel({ api, subjects, progress, onToast, onProgress }) {
   const [subject, setSubject] = useState("mathematics");
@@ -979,7 +890,7 @@ export default function AITutor({ role, teacher, student, students = [], auth, o
                 <button role="tab" aria-selected={tab === "profile"} className={tab === "profile" ? "ai-tab-active" : ""} onClick={() => setTab("profile")}>Profile</button>
               </div>
               {tab === "insight" && <InsightPanel meta={lastMeta} status={status} access={access} teacher={activeTeacher} />}
-              {tab === "documents" && <DocumentsPanel api={api} documents={documents} onRefresh={loadDocuments} onToast={notify} />}
+              {tab === "documents" && <DocumentStudio api={api} documents={documents} onRefresh={loadDocuments} onToast={notify} />}
               {tab === "practice" && <PracticePanel api={api} subjects={subjects} progress={progress} onToast={notify} onProgress={loadProgress} />}
               {tab === "profile" && <AIProfilePanel api={api} subjects={subjects} onToast={notify} onSaved={() => { loadProgress(); }} />}
             </aside>
